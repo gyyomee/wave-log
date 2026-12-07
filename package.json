@@ -17,6 +17,8 @@
     "react-dom": "^19.2.8"
   },
   "devDependencies": {
+    "@emnapi/core": "2.0.0-beta.2",
+    "@emnapi/runtime": "2.0.0-beta.2",
     "@vitejs/plugin-react": "^6.1.1",
     "vite": "~8.2.6"
   }
