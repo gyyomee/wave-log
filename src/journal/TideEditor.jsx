@@ -1,13 +1,13 @@
 import { tideLabels, tideConventions } from './tides'
-import { seoulParts } from './dates'
+import { localParts } from '../lib/timezones'
 import TimeInput from './TimeInput'
 
-export default function TideEditor({ state, setState, start }) {
+export default function TideEditor({ state, setState, start, timezone='Asia/Seoul' }) {
   const events = state.tide_events || []
   const change = (id, key, value) => setState(old => ({ ...old, tide_events: (old.tide_events || []).map(event => event.id === id ? { ...event, [key]: value, source: 'manual', original: event.original || (event.source === 'khoa' ? { ...event } : null) } : event) }))
   function add() {
-    const date = Number.isFinite(Date.parse(start)) ? seoulParts(start).date : ''
-    setState(old => ({ ...old, tide_events: [...(old.tide_events || []), { id: crypto.randomUUID(), type: 'high', date, time: '', height_cm: null, source: 'manual', station_name: '', station_id: null, original: null }] }))
+    const date = Number.isFinite(Date.parse(start)) ? localParts(start,timezone).date : ''
+    setState(old => ({ ...old, tide_events: [...(old.tide_events || []), { id: crypto.randomUUID(), type: 'high', date, timezone, time: '', height_cm: null, source: 'manual', station_name: '', station_id: null, original: null }] }))
   }
   return <section className="tide-editor"><h3>물때 · 조석</h3>
     <div className="form-grid">

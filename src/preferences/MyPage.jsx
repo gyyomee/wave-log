@@ -1,3 +1,4 @@
+import AccountDataManagement from './AccountDataManagement'
 import WindUnitControl from './WindUnitControl'
 
 export default function MyPage({nickname,busy,onStatistics,onEquipment,onSettings,onLogout}) {
@@ -8,6 +9,6 @@ export default function MyPage({nickname,busy,onStatistics,onEquipment,onSetting
     <button type="button" disabled={busy} onClick={onLogout}>{busy ? '로그아웃 중...' : '로그아웃'}</button>
   </div></section>
 }
-export function PreferencesPage() {
-  return <section><h2>환경설정</h2><WindUnitControl/></section>
+export function PreferencesPage({userId,onDeleted}={}) {
+  return <section><h2>환경설정</h2><WindUnitControl/><AccountDataManagement userId={userId} onDeleted={onDeleted}/></section>
 }

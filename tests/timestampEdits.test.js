@@ -69,7 +69,7 @@ test('saved timestamp presentation agrees with the editable table without scalar
   let state=fixture()
   state=editTimestamp(state,state._forecast[1],'wave_height',1.7,ctx)
   state.wave_height=9
-  const rows=savedConditionRows({started_at:start,ended_at:end,conditions:state})
+  const rows=savedConditionRows({session_timezone:'Asia/Seoul',started_at:start,ended_at:end,conditions:state})
   assert.deepEqual(rows.map(row=>row.values.wave_height),[null,1.7,2,null])
   assert.equal(rows[1].values.wind_direction,44.7)
   assert.equal(rows[1].estimates.includes('wave_height'),false)

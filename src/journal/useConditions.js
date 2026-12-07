@@ -7,7 +7,7 @@ import { ratings } from './dates'
 import { forecastRange, forecastRequest, forecastState } from './forecast'
 import { sessionValues } from './conditionPersistence'
 
-export function useConditions(session, spot, start, end) {
+export function useConditions(session, spot, start, end, timezone='Asia/Seoul') {
   const [state, setState] = useState({ api_values: {}, manual_fields: [], wetsuit: '' })
   const [intent, setIntent] = useState(() => initialIntent(session, Object.keys(ratings)))
   const [ready, setReady] = useState(false)
@@ -19,8 +19,8 @@ export function useConditions(session, spot, start, end) {
   const [loadRetry, setLoadRetry] = useState(0)
   const marine = useRef([])
   const ctx = contextKey(spot, start, end)
-  const ranges = forecastRange(start, end)
-  const request = forecastRequest(start,end,spot)
+  const ranges = forecastRange(start, end,timezone)
+  const request = forecastRequest(start,end,spot,timezone)
   const rangeKey = ranges.map(r => r.id).join(',')
   useEffect(() => {
     let active = true
@@ -38,7 +38,7 @@ export function useConditions(session, spot, start, end) {
           try { marine.current = await listMarine(session.id) } catch { /* Prefill can fetch without stored samples. */ }
         }
         if (active) setReady(true)
-      } catch(e) { if (active) setLoadError('기존 환경값을 불러오지 못했습니다: ' + e.message) }
+      } catch(e) { if (active) setLoadError('기존 환경값을 불러오지 못했습니다. 연결을 확인한 뒤 다시 불러와 주세요.') }
     }
     load()
     return () => { active = false }
@@ -47,23 +47,23 @@ export function useConditions(session, spot, start, end) {
     if (ready) setState(old => forecastState(old, ranges, ctx))
   }, [rangeKey, ready, ctx])
   useEffect(() => {
-    if (!ready || !ctx || !request) { setLoading(false); return }
+    if (!ready || !ctx || !request) { setLoading(false); setMessage(''); return }
     let active = true
     setLoading(true); setMessage('')
     const timer = setTimeout(async () => {
       try {
-        const response = await fetchConditionSnapshot({ id: session?.id || 'draft', started_at: request.started_at, ended_at: request.ended_at }, spot, { savedMarine: marine.current })
+        const response = await fetchConditionSnapshot({ id: session?.id || 'draft', started_at: request.started_at, ended_at: request.ended_at }, {...spot,timezone}, { savedMarine: marine.current })
         if (!active) return
         const hourly = response.hourly || []
         setState(old => {
           const next = forecastState({ ...old, condition_hourly: [...(old.condition_hourly || []), ...hourly] }, ranges, ctx)
           return mergePrefill(next, sessionValues(hourly,start,end), ctx)
         })
-        setMessage(response.errors.length ? response.errors.join(' / ') : Object.values(response.values).some(v => v.value !== null) ? '자동 환경값을 가져왔습니다.' : '해당 시간의 환경 데이터가 없습니다.')
-      } catch(e) { if (active) setMessage('자동 조회 실패: ' + e.message) }
+        setMessage(response.errors.length ? response.errors.join(' ') : response.unavailable?.length ? response.unavailable.join('·')+' 정보가 제공되지 않는 시간입니다. 직접 입력할 수 있습니다.' : Object.values(response.values).some(v => v.value !== null) ? '' : '해당 시간에 제공되는 환경 정보가 없습니다. 직접 입력할 수 있습니다.')
+      } catch(e) { if (active) setMessage('환경 정보를 불러오지 못했습니다. 연결을 확인한 뒤 다시 조회해 주세요.') }
       finally { if (active) setLoading(false) }
     }, 600)
     return () => { active = false; clearTimeout(timer) }
-  }, [ctx, ready, retry])
-  return { state: forecastState(state,ranges,ctx), setState, ranges, start, end, intent, setIntent, ready, loadError, message, loading, originalWetsuit, ctx, retry: () => setRetry(n => n+1), reload: () => setLoadRetry(n => n+1) }
+  }, [ctx, ready, retry, timezone])
+  return { state: forecastState(state,ranges,ctx), setState, ranges, start, end, timezone, intent, setIntent, ready, loadError, message, loading, originalWetsuit, ctx, retry: () => setRetry(n => n+1), reload: () => setLoadRetry(n => n+1) }
 }

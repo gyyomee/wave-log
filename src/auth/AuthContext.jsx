@@ -1,3 +1,4 @@
+import {clearDeletedAccount} from './deletedAccount'
 import { createContext, useEffect, useMemo, useState } from 'react'
 import { isSupabaseConfigured, supabase } from '../lib/supabase'
 
@@ -80,6 +81,7 @@ export function AuthProvider({ children }) {
       })
       if (error) throw error
     },
+    completeAccountDeletion: () => clearDeletedAccount(supabase.auth, () => {setSession(null);setAuthError('')}, () => window.location.replace(window.location.origin+import.meta.env.BASE_URL)),
     signOut: async () => {
       if (!supabase) return
       const { error } = await supabase.auth.signOut()

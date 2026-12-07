@@ -11,7 +11,7 @@ import { journalSaver } from '../src/services/journalSave.js'
 test('top navigation keeps calendar/My Page and preserves creation and nested statistics access',()=>{
   const source=readFileSync(new URL('../src/journal/Journal.jsx',import.meta.url),'utf8')
   const nav=source.match(/<nav[\s\S]*?<\/nav>/)[0]
-  assert.match(nav,/\['journal','캘린더'\],\['account','마이페이지'\]/)
+  assert.match(nav,/\['journal','캘린더'\],\['recommendations','파도 추천'\],\['account','마이페이지'\]/)
   assert.doesNotMatch(nav,/\['statistics','통계'\]/)
   assert.match(source,/onStatistics={\(\)=>navigate\('statistics'\)}/)
   assert.match(source,/onSettings={\(\)=>navigate\('preferences'\)}/)
@@ -42,9 +42,9 @@ test('reset controls have accessible names, tooltips and disabled states beside 
     const {editTimestamp}=await server.ssrLoadModule('/src/journal/timestampEdits.js')
     const start='2026-11-01T09:00:00+09:00',end='2026-11-01T10:00:00+09:00',ctx=JSON.stringify([37,129,start,end])
     const ranges=forecastRange(start,end)
-    let state=forecastState({condition_hourly:[{fields:['wave_height'],metadata:{context:ctx},rows:[{sampled_at:ranges[0].forecast_at,wave_height:0}]}]},ranges,ctx)
+    let state=forecastState({condition_hourly:[{fields:['wave_height'],metadata:{timezone:"Asia/Seoul",context:ctx},rows:[{sampled_at:ranges[0].forecast_at,wave_height:0}]}]},ranges,ctx)
     state=editTimestamp(state,state._forecast[0],'wave_height',2,ctx)
-    const html=renderToStaticMarkup(React.createElement(Editor,{data:{state,setState(){},ranges,ctx,start,retry(){}}}))
+    const html=renderToStaticMarkup(React.createElement(Editor,{data:{timezone:"Asia/Seoul",state,setState(){},ranges,ctx,start,retry(){}}}))
     const table=html.split('<table')[1].split('</table>')[0]
     assert.equal((table.match(/class="condition-input-row"/g)||[]).length,7)
     assert.equal((table.match(/class="condition-reset"/g)||[]).length,7)

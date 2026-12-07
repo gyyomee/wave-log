@@ -49,7 +49,7 @@ test('a concurrent save and partial-save retry create exactly one session',async
   assert.equal(conditions,2)
 })
 test('marine display excludes obsolete time/spot samples without mutating stored rows',()=>{
-  const session={id:'a',spot_id:'s',started_at:start,ended_at:end,spot:{latitude:37,longitude:129}}
+  const session={id:'a',spot_id:'s',started_at:start,ended_at:end,spot:{country:'KR',latitude:37,longitude:129}}
   const rows=['2026-09-30T00:00:00Z','2026-10-01T00:00:00Z'].map(sampled_at=>({session_id:'a',spot_id:'s',requested_latitude:37,requested_longitude:129,sampled_at}))
   assert.equal(relevantMarine(rows,session).length,1)
   assert.equal(rows.length,2)

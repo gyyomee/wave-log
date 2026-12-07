@@ -8,7 +8,7 @@ import { journalRoute } from '../src/journal/useJournalRoute.js'
 test('calendar day stays fixed, overnight rolls across month/year, and zero duration is rejected',()=>{
   for(const [date,endDate] of [['2026-11-22','2026-11-23'],['2026-12-31','2027-01-01'],['2028-02-29','2028-03-01']]) {
     const times=sessionTimes(date,'22:00','01:00')
-    assert.equal(times.started_at,date+'T22:00:00+09:00');assert.equal(times.ended_at,endDate+'T01:00:00+09:00');assert.equal(times.nextDay,true)
+    assert.equal(Date.parse(times.started_at),Date.parse(date+'T22:00:00+09:00'));assert.equal(Date.parse(times.ended_at),Date.parse(endDate+'T01:00:00+09:00'));assert.equal(times.nextDay,true)
   }
   assert.equal(sessionTimes('2026-11-22','09:00','10:00').overnight,false)
   assert.ok(sessionTimes('2026-11-22','10:00','10:00').error)
@@ -16,12 +16,12 @@ test('calendar day stays fixed, overnight rolls across month/year, and zero dura
   assert.ok(sessionTimes('2026-11-22','25:00','10:00').error)
 })
 test('editing preserves the original date, exact seconds and multi-day historical timestamps',()=>{
-  const original={started_at:'2026-11-22T13:00:42.123Z',ended_at:'2026-11-22T16:00:10.456Z'}
+  const original={spot:{country:'KR'},started_at:'2026-11-22T13:00:42.123Z',ended_at:'2026-11-22T16:00:10.456Z'}
   const unchanged=sessionTimes('2030-01-01','22:00','01:00',original)
   assert.equal(unchanged.started_at,original.started_at);assert.equal(unchanged.ended_at,original.ended_at)
   const edited=sessionTimes('2030-01-01','22:00','02:00',original)
-  assert.equal(edited.started_at,original.started_at);assert.equal(edited.ended_at,'2026-11-23T02:00:00+09:00')
-  const long={started_at:'2026-11-22T00:00:00Z',ended_at:'2026-11-24T00:00:00Z'}
+  assert.equal(edited.started_at,original.started_at);assert.equal(Date.parse(edited.ended_at),Date.parse('2026-11-23T02:00:00+09:00'))
+  const long={spot:{country:'KR'},started_at:'2026-11-22T00:00:00Z',ended_at:'2026-11-24T00:00:00Z'}
   assert.equal(sessionTimes('2030-01-01','09:00','09:00',long).ended_at,long.ended_at)
   assert.equal(sessionTimes('2030-01-01','10:00','11:00',long).endDate,'2026-11-24')
 })

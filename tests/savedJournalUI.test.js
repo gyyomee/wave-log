@@ -10,7 +10,7 @@ test('saved detail has one clean conditions table and calendar distinguishes sam
   try {
     const {default: Detail}=await server.ssrLoadModule('/src/journal/ConditionsDetail.jsx')
     const {default: Calendar}=await server.ssrLoadModule('/src/journal/CalendarView.jsx')
-    const session={id:'first',started_at:'2026-11-01T00:00:00Z',ended_at:'2026-11-01T02:00:00Z',spot:{name:'만리포해수욕장'},wave_rating:5,conditions:{wave_height:0.8,wave_period:9,swell_height:2,swell_period:8,swell_direction:90,wind_direction:180,wind_speed:2,water_temperature:16,air_temperature:17,wetsuit:'4/3mm',tide_cycle_label:'조금',manual_fields:['wave_height'],api_values:{wave_height:{value:2,model:'internal-model',source_type:'archived_forecast'},wind_speed:{value:2}},tide_events:[{id:'t',type:'high',date:'2026-11-01',time:'10:30',height_cm:120,station_name:'시험 지점'}]}}
+    const session={id:'first',started_at:'2026-11-01T00:00:00Z',ended_at:'2026-11-01T02:00:00Z',spot:{country:'KR',name:'만리포해수욕장'},wave_rating:5,conditions:{wave_height:0.8,wave_period:9,swell_height:2,swell_period:8,swell_direction:90,wind_direction:180,wind_speed:2,water_temperature:16,air_temperature:17,wetsuit:'4/3mm',tide_cycle_label:'조금',manual_fields:['wave_height'],api_values:{wave_height:{value:2,model:'internal-model',source_type:'archived_forecast'},wind_speed:{value:2}},tide_events:[{id:'t',type:'high',date:'2026-11-01',time:'10:30',height_cm:120,station_name:'시험 지점'}]}}
     const html=renderToStaticMarkup(React.createElement(Detail,{session}))
     assert.equal((html.match(/<h3>파도 정보<\/h3>/g)||[]).length,1)
     for(const text of ['세션 환경값','보존된 개별 입력','internal-model','archived_forecast','너울 높이','너울 주기','직접 수정','원본 API']) assert.ok(!html.includes(text),text)

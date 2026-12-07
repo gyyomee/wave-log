@@ -33,7 +33,7 @@ test('unknown tags can be reviewed and stale review metadata cannot reinterpret 
 test('audit separates explicit API units, code-derived units, manual flags and unresolved values',()=>{
   const legacy={provider:'open-meteo',source:'weather',model:'era5',source_type:'historical_model',fetched_at:end,context}
   const records=[{wind_speed:10,manual_fields:['wind_speed']},{wind_speed:2,api_values:{wind_speed:{value:2,unit:'m/s'}}},{wind_speed:3,api_values:{wind_speed:{value:3,...legacy}}},{wind_speed:4}]
-  const sessions=records.map((conditions,i)=>({id:String(i),spot_id:'s',started_at:start,ended_at:end,conditions}))
+  const sessions=records.map((conditions,i)=>({session_timezone:'Asia/Seoul',id:String(i),spot_id:'s',started_at:start,ended_at:end,conditions}))
   assert.deepEqual(journalStatistics(sessions).inventory,{manual:1,apiVerified:1,apiInferred:1,unknown:1,reviewed:0,tagged:0})
 })
 test('review service uses row version checks and writes only metadata (mocked)',async t=>{

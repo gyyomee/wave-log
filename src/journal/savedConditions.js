@@ -1,5 +1,5 @@
 import { conditionFields } from './conditionModel.js'
-import { seoulParts } from './dates.js'
+import { localParts, sessionTimezone } from '../lib/timezones.js'
 import { forecastRange, forecastState } from './forecast.js'
 import { timestampValues } from './timestampEdits.js'
 import { normalizeWindRecord, windResolution } from '../lib/windUnits.js'
@@ -15,25 +15,27 @@ export function savedValue(row, key) {
 }
 export function formatSaved(value,unit) { return value == null ? '-' : new Intl.NumberFormat('ko-KR',{maximumFractionDigits:2}).format(value)+unit }
 function hasValues(row) { return savedFields.some(key=>savedValue(row,key)!=null || row.manual_fields?.includes(key)) }
-function timeLabel(row) {
+function timeLabel(row,timezone) {
+  const parts=value=>localParts(value,timezone || 'UTC')
   const start=row.forecast_at || row.started_at, end=row.ended_at
-  const a=seoulParts(start)
+  const a=parts(start)
   if(!row.forecast_at && Number.isFinite(Date.parse(end)) && Date.parse(end)>Date.parse(start)+1000) {
-    const b=seoulParts(end)
+    const b=parts(end)
     return a.date+' '+a.time+' ~ '+(a.date===b.date ? '' : b.date+' ')+b.time
   }
   return a.date+' '+a.time
 }
 // Presentation only: never regenerate forecasts or mutate the stored record.
 export function savedConditionRows(session, input=session.conditions) {
+  const timezone=sessionTimezone(session)
   const base=normalizeWindRecord(conditionRecord(input))
   const modern=(base.condition_intervals || []).some(row=>row.id?.startsWith('forecast:') && row.forecast_at && row.manual_fields?.length)
   const legacyManual=(base.condition_intervals || []).some(row=>!row.id?.startsWith('forecast:') && row.manual_fields?.length)
-  if(modern || (base.condition_hourly?.length && !legacyManual)) {
-    const forecasts=forecastState(base,forecastRange(session.started_at,session.ended_at),base.context || '')._forecast
+  if(timezone && (modern || (base.condition_hourly?.length && !legacyManual))) {
+    const forecasts=forecastState(base,forecastRange(session.started_at,session.ended_at,timezone),base.context || '')._forecast
     if(forecasts.length) return forecasts.map(forecast=>{
       const row=timestampValues(base,forecast)
-      return {id:forecast.id,timestamp:forecast.forecast_at,label:timeLabel(forecast),values:Object.fromEntries(savedFields.map(key=>[key,savedValue(row,key)])),estimates:savedFields.filter(key=>row[key]!=null && !row.manual_fields.includes(key) && row.api_values[key]?.value!=null)}
+      return {id:forecast.id,timestamp:forecast.forecast_at,label:timeLabel(forecast,timezone),values:Object.fromEntries(savedFields.map(key=>[key,savedValue(row,key)])),estimates:savedFields.filter(key=>row[key]!=null && !row.manual_fields.includes(key) && row.api_values[key]?.value!=null)}
     })
   }
   const intervals=(base.condition_intervals || []).filter(row=>{
@@ -52,7 +54,7 @@ export function savedConditionRows(session, input=session.conditions) {
       values[key]=savedValue(source,key)
       if(values[key]!=null && !source.manual_fields?.includes(key) && source.api_values?.[key]?.value!=null) estimates.push(key)
     }
-    return { id:row.id || 'session-'+index, timestamp:row===base ? null : row.forecast_at || row.started_at, label:row===base ? '전체' : timeLabel(row), values, estimates }
+    return { id:row.id || 'session-'+index, timestamp:row===base ? null : row.forecast_at || row.started_at, label:row===base ? '전체' : timeLabel(row,timezone), values, estimates }
   })
   // Keep an independently recorded session value if timestamped edits differ.
   if(candidates.length && savedFields.some(key=>base.manual_fields?.includes(key) && rows.some(row=>row.values[key]!==savedValue(base,key)))) {

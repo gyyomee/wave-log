@@ -1,19 +1,15 @@
 import { contextKey, conditionFields } from './conditionModel.js'
 import { retainedInputs, relevantHourly, resetAutomaticValues, unresolvedSources } from './conditionPersistence.js'
 import { apiWind, markWindStorage, normalizeWindRecord } from '../lib/windUnits.js'
-const hour = 3600000, step = 3 * hour, offset = 9 * hour
-export function forecastRange(start, end) {
+import { clockBoundaries } from '../lib/timezones.js'
+const hour = 3600000
+export function forecastRange(start, end, timezone='Asia/Seoul') {
   const a = Date.parse(start), b = Date.parse(end)
   if (!Number.isFinite(a) || !Number.isFinite(b) || b <= a || b-a > 31*24*hour) return []
-  const first = Math.floor((a+offset)/step)*step-offset
-  const previous = Math.floor((b+offset)/step)*step-offset
-  const last = b-previous<=90*60000 ? previous : previous+step
-  const rows = []
-  for (let time=first; time<=last; time+=step) {
-    const forecast_at = new Date(time).toISOString()
-    rows.push({ id:'forecast:'+forecast_at, forecast_at })
-  }
-  return rows
+  return clockBoundaries(new Date(a).toISOString(),new Date(b).toISOString(),timezone).map(value=>{
+    const forecast_at=new Date(value).toISOString()
+    return {id:'forecast:'+forecast_at,forecast_at}
+  })
 }
 export function forecastState(state, ranges, ctx) {
   state=normalizeWindRecord(state)
@@ -34,8 +30,8 @@ export function forecastState(state, ranges, ctx) {
   })
   return {...resetAutomaticValues(state,ctx),context:ctx,condition_intervals:retainedInputs(state.condition_intervals),condition_hourly:[...unresolvedSources(state.condition_hourly),...condition_hourly],_forecast:forecast}
 }
-export function forecastRequest(start,end,spot) {
-  const ranges=forecastRange(start,end)
+export function forecastRequest(start,end,spot,timezone='Asia/Seoul') {
+  const ranges=forecastRange(start,end,timezone)
   if (!ranges.length) return null
   const started_at=ranges[0].forecast_at
   const ended_at=new Date(Date.parse(ranges.at(-1).forecast_at)+hour).toISOString()

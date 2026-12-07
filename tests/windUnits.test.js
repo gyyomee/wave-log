@@ -11,7 +11,7 @@ import { sessionValues } from '../src/journal/conditionPersistence.js'
 
 const start='2026-11-01T00:00:00Z',end='2026-11-01T03:00:00Z',ctx=JSON.stringify([37,129,start,end])
 const legacy={provider:'open-meteo',source:'weather',model:'era5',source_type:'historical_model',fetched_at:'2026-11-02T00:00:00Z',context:ctx}
-const session=(id,conditions)=>({id,spot_id:'spot',spot:{name:'Test spot'},started_at:start,ended_at:end,board_name:' Test Board ',overall_rating:4,wave_rating:null,crowd_level:3,conditions})
+const session=(id,conditions)=>({id,spot_id:'spot',spot:{country:'KR',name:'Test spot'},started_at:start,ended_at:end,board_name:' Test Board ',overall_rating:4,wave_rating:null,crowd_level:3,conditions})
 const close=(a,b)=>assert.ok(Math.abs(a-b)<1e-9,`${a} != ${b}`)
 
 test('historical manual numbers stay identical in knots, independently of API original',()=>{

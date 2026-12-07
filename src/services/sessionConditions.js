@@ -19,7 +19,7 @@ export function listWetsuits() {
 export function saveConditions(id, state, intent) {
   return execute(async () => {
     let ranges=[]
-    try { const context=JSON.parse(state.context); ranges=forecastRange(context[2],context[3]) } catch { /* No location means no automatic source data. */ }
+    try { const context=JSON.parse(state.context); ranges=forecastRange(context[2],context[3],state._timezone || 'Asia/Seoul') } catch { /* No location means no automatic source data. */ }
     state=forecastState(state,ranges,state.context || '')
     const { client } = await authenticatedClient()
     const fields = Object.fromEntries(Object.keys(conditionFields).map(k => [k, state[k] === '' || state[k] == null ? null : Number(state[k])]))
@@ -29,7 +29,7 @@ export function saveConditions(id, state, intent) {
       rating_intent: intent, context: state.context || '',
       condition_intervals: serializeIntervals(state.condition_intervals),
       condition_hourly: state.condition_hourly || [],
-      tide_events: serializeTides(state.tide_events),
+      tide_events: serializeTides(state.tide_events,state._timezone || 'Asia/Seoul'),
       ...tideCycle(state.tide_cycle_label, state.tide_convention || ''),
     }, { onConflict: 'session_id' }).select().single())
   })

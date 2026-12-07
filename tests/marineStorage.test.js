@@ -39,7 +39,7 @@ test('marine snapshot storage preserves old data and deduplicates retrieval (moc
     coordinates:spot=>spot,
   } })
   const { retrieveMarine } = await import('../src/services/marineSamples.js')
-  const session = { id: 'session',spot_id:'spot',started_at:'2025-06-01T00:00:00Z',ended_at:'2025-06-01T01:00:00Z' }
+  const session = { session_timezone:'Asia/Seoul',id: 'session',spot_id:'spot',started_at:'2025-06-01T00:00:00Z',ended_at:'2025-06-01T01:00:00Z' }
   const spot={latitude:37,longitude:129}
   const original = stored
   assert.deepEqual(await retrieveMarine(session, spot), original)

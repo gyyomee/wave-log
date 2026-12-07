@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-const pages=new Set(['journal','account','statistics','preferences','equipment','add','edit','detail'])
+const pages=new Set(['journal','recommendations','account','statistics','preferences','equipment','add','edit','detail'])
 export function journalRoute(value) {
   if(!pages.has(value?.page) || ['edit','detail'].includes(value.page) && typeof value.sessionId!=='string') return {page:'journal'}
   return {page:value.page,...(value.sessionId ? {sessionId:value.sessionId} : {})}

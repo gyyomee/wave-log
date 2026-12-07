@@ -1,3 +1,4 @@
+import { localParts, spotTimezone, sameTimezone } from '../lib/timezones.js'
 export const variables = {
   wave_height: 'wave_height', wave_period: 'wave_period', wave_direction: 'wave_direction',
   swell_wave_height: 'swell_height', swell_wave_period: 'swell_period',
@@ -16,24 +17,26 @@ export function requestFor(session, spot, now = Date.now()) {
   if (!Number.isFinite(start) || !Number.isFinite(end) || end <= start) throw new Error('잘못된 세션 시간입니다.')
   if (end - start > 32 * 86400000) throw new Error('파도 조회 범위가 너무 깁니다.')
   // Only actual hourly instants within [start, end), never interpolate.
-  const first = Math.ceil(start / 3600000) * 3600000
-  const last = Math.ceil(end / 3600000) * 3600000 - 3600000
+  const timezone=spotTimezone(spot)
+  const first = timezone ? start : Math.ceil(start / 3600000) * 3600000
+  const last = timezone ? end-1 : Math.ceil(end / 3600000) * 3600000 - 3600000
   if (first > last || first < Date.parse('2021-10-01T00:00:00Z') || last > now + 9 * 86400000) return null
   const url = new URL('https://marine-api.open-meteo.com/v1/marine')
-  const params = { ...point, hourly: Object.keys(variables).join(','), models: 'meteofrance_wave', cell_selection: 'sea', length_unit: 'metric', timeformat: 'unixtime', timezone: 'GMT', start_date: new Date(first).toISOString().slice(0,10), end_date: new Date(last).toISOString().slice(0,10) }
+  const params = { ...point, hourly: Object.keys(variables).join(','), models: 'meteofrance_wave', cell_selection: 'sea', length_unit: 'metric', timeformat: 'unixtime', timezone: timezone || 'GMT', start_date: timezone?localParts(first,timezone).date:new Date(first).toISOString().slice(0,10), end_date: timezone?localParts(last,timezone).date:new Date(last).toISOString().slice(0,10) }
   for (const [k,v] of Object.entries(params)) url.searchParams.set(k,v)
-  return { url: url.toString(), first, last, point, now }
+  return { url: url.toString(), first, last, point, now, timezone }
 }
 export function parseMarine(body, request, session) {
   if (!Array.isArray(body?.hourly?.time)) throw new Error('해양 API 응답 형식이 올바르지 않습니다.')
+  if(request.timezone && !sameTimezone(body.timezone,request.timezone))throw new Error('해양 API 시간대가 스팟과 다릅니다.')
   for (const api of Object.keys(variables)) {
     const expected = api.endsWith('height') ? 'm' : api.endsWith('direction') ? '°' : 's'
-    if (body.hourly[api]?.some(v => v !== null) && body.hourly_units?.[api] && body.hourly_units[api] !== expected) throw new Error('예상하지 못한 해양 데이터 단위입니다.')
+    if (body.hourly[api]?.some(v => v != null) && body.hourly_units?.[api] !== expected) throw new Error('예상하지 못한 해양 데이터 단위입니다.')
   }
   const seen = new Set()
   return body.hourly.time.flatMap((seconds,i) => {
     const time = seconds * 1000
-    if (typeof seconds !== 'number' || !Number.isFinite(time) || time < request.first || time > request.last || time % 3600000 || seen.has(time)) return []
+    if (typeof seconds !== 'number' || !Number.isFinite(time) || time < request.first || time > request.last || time % 60000 || (!request.timezone && time%3600000) || seen.has(time)) return []
     seen.add(time)
     const values = Object.fromEntries(Object.entries(variables).map(([api,field]) => {
       const v = body.hourly[api]?.[i]

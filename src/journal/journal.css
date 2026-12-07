@@ -170,3 +170,25 @@
   .statistics-summary { grid-template-columns: repeat(2,minmax(0,1fr)); }
   .statistics-filters label { width: 100%; }
 }
+
+.spot-search-mode { display: flex; flex-wrap: wrap; gap: 12px; justify-content: space-between; align-items: center; }
+.spot-search-mode select { max-width: 100%; min-height: 44px; }
+.spot-map-picker { display: grid; gap: 12px; min-width: 0; margin-top: 16px; border-top: 1px solid #bdccc5; padding-top: 16px; }
+.spot-map { width: 100%; height: 340px; max-height: 55dvh; min-height: 240px; z-index: 0; }
+.spot-map-picker p { margin: 0; font-size: 14px; overflow-wrap: anywhere; }
+.map-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.map-actions button { flex: 1 1 120px; min-height: 44px; }
+.spot-map .leaflet-control-zoom a { min-width: 44px; height: 44px; line-height: 44px; }
+.spot-map .leaflet-control-attribution { max-width: 100%; white-space: normal; }
+
+.account-data { margin-top: 2rem; }
+.account-data section { padding: 1.5rem 0; border-top: 1px solid #d6dcdf; }
+.account-data p { max-width: 65ch; overflow-wrap: anywhere; }
+.account-data .actions { flex-wrap: wrap; }
+.account-danger h3 { color: #a32335; }
+.account-danger summary { cursor: pointer; min-height: 44px; padding: 10px 0; }
+.account-danger form { display: grid; gap: 12px; max-width: 36rem; }
+.account-danger .delete-consent { display: flex; align-items: flex-start; gap: 10px; }
+.account-danger .delete-consent input { width: 22px; height: 22px; flex: 0 0 22px; }
+.account-danger input:not([type=checkbox]) { width: 100%; min-width: 0; box-sizing: border-box; }
+.account-data button { min-height: 44px; white-space: normal; }

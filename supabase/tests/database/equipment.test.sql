@@ -1,4 +1,6 @@
 begin;
+-- Fixture-only default; rolled back with this test. Production has no timezone default.
+alter table public.surf_sessions alter column session_timezone set default 'Asia/Seoul';
 create extension if not exists pgtap with schema extensions;
 set local search_path = public, extensions;
 select no_plan();

@@ -13,7 +13,7 @@ test('statistics renders loading, errors, empty data, knots and unit review sepa
     assert.match(render({loading:true}),/통계 불러오는 중/)
     assert.match(render({error:true}),/기록을 모두 불러온 뒤/)
     assert.match(render({}),/서핑 기록이 없습니다/)
-    const base={started_at:'2026-10-01T00:00:00Z',ended_at:'2026-10-01T03:00:00Z',spot_id:'spot',spot:{name:'Test'}}
+    const base={started_at:'2026-10-01T00:00:00Z',ended_at:'2026-10-01T03:00:00Z',spot_id:'spot',spot:{country:'KR',name:'Test'}}
     const html=render({sessions:[{...base,id:'manual',conditions:{wind_speed:10,manual_fields:['wind_speed']}},{...base,id:'unknown',conditions:{wind_speed:7}}]})
     assert.match(html,/10 kts/)
     assert.match(html,/풍속 단위 확인이 필요한 1개 기록/)

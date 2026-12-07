@@ -1,4 +1,143 @@
+# Phase 8.1/8.2: International Spots and Local Timezones
+
+## Changes and Data Safety
+
+Domestic search remains Kakao. International mode uses the official [Geoapify autocomplete and reverse-geocoding APIs](https://apidocs.geoapify.com/docs/geocoding/), through the existing authenticated `search-places` Edge Function. The frontend never receives the Geoapify or Kakao REST secret. Searches debounce 500ms and cache per authenticated user for five minutes. The proxy limits results to eight, query length to 80 characters, and searches to 30/minute/user per running instance. This in-memory limiter is a best-effort guard, not an account-wide billing quota. Check the provider dashboard's current free-tier allowance; no paid subscription is needed or created.
+
+Saved spots appear first. Name plus exact coordinates may reuse an existing spot; different named surf breaks are not merged. External selection is explicit. Changing an already selected spot's location asks for confirmation. Search failures or a missing Geoapify key do not disable Kakao.
+
+The lazy-loaded Leaflet map uses standard [OpenStreetMap tiles](https://operations.osmfoundation.org/policies/tiles/) with visible attribution, normal browser caching/referrer, and no bulk/offline prefetch. Open the map from a nearby search result, choose or drag a pin, enter a custom name, then confirm. The keyboard-accessible map-center button also selects a pin. Exact pin coordinates override approximate reverse-geocoding coordinates. A manual pin is not presented as a verified named surf break. If reverse lookup is unavailable, country/region may remain empty; the exact point's IANA timezone must still resolve through Open-Meteo before saving. No public Nominatim autocomplete is used.
+
+### Legacy Edit Compatibility Review (2026-11-30)
+
+The original draft blocked two valid workflows: UPDATEs omitting the new timezone field could not edit legacy times, and a supplied Seoul timezone was accepted only when the spot ID did not change. The corrected trigger resolves the **OLD session/owned OLD spot**, not the replacement spot.
+
+- `wave_log_korean_spot(country,country_code,timezone)` requires a nonblank recognized South Korean country value (KR, KOR, SOUTH KOREA, REPUBLIC OF KOREA, 대한민국, 한국) or KR country_code. Any populated country/code must agree, and an existing spot timezone must be null or Asia/Seoul. Values are trimmed/case-normalized for comparison only, not rewritten. Country name labels, a Korean-looking spot name, coordinates, or timezone alone are not historical proof.
+- UPDATE of a confirmed Korean legacy row lazily sets `session_timezone='Asia/Seoul'` even when an older client omits the field. Start/end edits and changes to another owned spot with a confirmed matching timezone are accepted. Notes-only saves also establish the metadata, preserving exact timestamps.
+- Existing non-null session snapshots remain immutable. A replacement spot must have an explicit matching IANA timezone or reliable Korean fallback; equal numeric UTC offsets alone are not treated as equal timezones.
+- Untagged unknown/foreign history cannot acquire a timezone from NEW.spot_id. The database permits notes/equipment/rating updates without changing unknown timestamps, but time/spot/timezone corrections still need manual review. The current form remains conservative and blocks editing unknown-timezone records.
+- INSERT with a missing snapshot uses the owned target spot's explicit IANA timezone or reliable Korean fallback. An unknown location still requires an explicit valid timezone. Conflicting supplied timezones are rejected. There is no blanket Seoul default.
+- Only `local_date=(NEW.started_at AT TIME ZONE NEW.session_timezone)::date` is derived. The trigger never assigns started_at/ended_at or shifts UTC values. No bulk backfill runs.
+- Legacy spot protection now also rejects country/code conflicts or timezone changes that would invalidate Korean evidence while untagged history still references that spot. Coordinate enrichment of a Korean spot that previously had no coordinates remains possible.
+
+**Country evidence audit:** the committed pre-international Kakao proxy returned `country:'KR'`, and saved external selections preserved it. However, the older name-only creation path called createSpot with only the name, and the database allowed country=NULL. Therefore country information is sufficient for qualifying records, **not guaranteed for every existing journal**. Production country completeness has not been queried or certified. Before deployment, run the read-only `supabase/tests/audit_legacy_timezones.sql` in Supabase SQL Editor. It works before or after this migration and returns only grouped country/zone coverage and legacy record counts. Review groups labeled `review_if_legacy`; do not fill missing countries or timezones merely from a place name. Existing incorrect country metadata or pre-migration location changes require manual historical confirmation.
+
+This revision edits the still-unapplied draft migration in place. If version 20261128000000 is already applied anywhere, do not replay it or alter migration history: prepare a separate forward-only migration containing the reviewed function replacements. No remote schema/data changes, commits or pushes were made during this review.
+
+### Additive Migration
+
+`supabase/migrations/20261128000000_international_spots.sql` adds nullable spot metadata:
+`country_code`, `country_name`, `timezone`, `search_provider`, `external_place_id`.
+New sessions additionally store an immutable `session_timezone` snapshot and server-derived `local_date`. Existing owner RLS, grants and composite owner/spot foreign key remain in force. No new tables or automatic backfill. The migration never rewrites existing timestamps, manual conditions, source API samples, equipment or ratings.
+
+New session timestamps are interpreted in the selected location's IANA timezone using `@js-temporal/polyfill`, then saved as unambiguous UTC instants. Named zones support DST; permanent offsets are not accepted. New ambiguous or nonexistent DST wall-clock inputs are rejected with a visible message. Unchanged historical times retain exact seconds/milliseconds, including already saved DST overlap instants. Overnight times roll into the next local date; separate start/end date controls are not restored.
+
+Historical sessions use their saved snapshot, or Asia/Seoul only when their spot is reliably marked as Korean. Adding a timezone to an old foreign spot does NOT reinterpret its old journals. Untagged unknown history remains readable with explicitly labeled UTC, is excluded from date-based calendar/statistics/personalization, and cannot be edited through the form until reviewed. The database blocks changing unknown historical timestamps/ownership of location semantics, including changing a legacy spot's country/coordinates to bypass that safeguard. There is deliberately no automatic timezone repair or bulk rewrite. Editing an existing journal into a different timezone is blocked; it requires a separately reviewed correction workflow.
+
+Calendar dates, list/detail times, statistics date filters, tide event conversion, saved conditions and recommendation history share these rules. Forecast reference times remain fixed local three-hour clock boundaries, with the agreed end-boundary rule: use the preceding boundary when the end is at most 90 minutes after it, otherwise use the next boundary. UTC samples are matched exactly, never interpolated. Original API responses/manual edits survive. Open-Meteo journal requests use the chosen IANA timezone and local date range; recommendation requests use `timezone=auto` and validate the result against known spot metadata. Wind storage/display preferences and personalized scoring are unchanged.
+
+## Manual Deployment
+
+None of these commands have been executed against the remote project by the agent.
+
+1. Back up the remote database to a private location outside Git. Review pending migrations, including any earlier unapplied migrations:
+   ```sh
+   npx supabase link --project-ref mtfbtokzodgmppcmbghu
+   npx supabase migration list --linked
+   npx supabase db push --linked --dry-run
+   ```
+2. After reviewing the backup and dry run, apply and verify:
+   ```sh
+   npx supabase db push --linked
+   npx supabase migration list --linked
+   ```
+   Confirm `20261128000000` appears on both sides and the new columns/triggers exist in Table Editor. The migration is additive. INSERTs derive a missing timezone only from confirmed spot metadata, preserving older Korean clients; unknown locations still require an explicit timezone. Deploy the matching frontend and reload old tabs. Do not deploy the new frontend alone before the migration.
+3. Create a free Geoapify project/key in the provider dashboard. In **Supabase > Edge Functions > Secrets**, add **GEOAPIFY_API_KEY**. Do not put it in `.env.local`, a `VITE_` variable, Git, or a screenshot. Keep **KAKAO_LOCAL_REST_API_KEY** unchanged.
+4. Keep **PLACE_SEARCH_ALLOWED_ORIGINS** configured with exact origins, not paths:
+   `http://localhost:5173,http://localhost:5174,http://127.0.0.1:5173,http://127.0.0.1:5174,https://gyyomee.github.io`.
+   Preserve any other explicitly trusted production origins. OPTIONS is handled before Auth/provider calls. Every actual search still validates the bearer token with Supabase Auth; the existing gateway configuration is unchanged.
+5. Deploy the updated proxy:
+   ```sh
+   npx supabase functions deploy search-places --project-ref mtfbtokzodgmppcmbghu
+   ```
+6. Deploy the matching frontend through the existing GitHub Actions workflow after your own review/commit/push. Vite still uses `/wave-log/`; Supabase frontend variables and Kakao OAuth redirects are unchanged. No commit, push, remote migration or Edge deployment was performed automatically.
+
+## Verification (2026-11-29; compatibility retested 2026-11-30)
+
+- `npm test`: **133 tests passed**. JavaScript/React regression suite, including country/timezone persistence, exact deduplication, map coordinates, Korea/Philippines/Bali/Japan, DST, overnight boundaries, Korean historical preservation, search authentication/CORS/cache/failure/quota handling, wind and international recommendation history.
+- `node tests/verifyInternationalMigration.mjs`: 113 pgTAP assertions passed against the **local** Supabase PostgreSQL container. Pending migrations and each test ran inside a transaction and rolled back. Owner CRUD, cross-user/anonymous isolation, conditions, equipment, preferences and international metadata/timezone constraints were exercised.
+- `node tests/verifyLegacyTimezoneMigration.mjs`: 48 assertions passed, comparing pre/post-migration synthetic legacy rows and checking unknown-history safeguards. Rolled back.
+- `node tests/verifyEquipmentMigration.mjs`: five existing migration-preservation checks passed, rolled back.
+- `npm run build`: passed. The build warns about the existing mixed Supabase import and a larger main chunk after adding Temporal; Leaflet remains lazy-loaded.
+- Real public Open-Meteo calls for Baler, Bali and Miyazaki each returned 168 matching weather/marine hourly samples with the expected IANA timezone and no parser errors. These were public-coordinate probes, not saved journals.
+- Browser fixture `/wave-log/tests/browser/international.html` verified domestic/international mode, saved-first selection, configuration error recovery, custom map pin confirmation, actual OSM tiles/attribution, local overnight forecast dates, time-wheel keyboard/direct entry, and 375px/1280px layout. Fixture searches/timezone resolution use synthetic data and never save to Supabase. Real signed-in Korean journals remained visible in the existing list without edits.
+- Not tested: a real Geoapify key/deployed proxy, remote international CRUD after migration, real iOS touch hardware, or the newly deployed GitHub Pages version. Location coverage and offshore grid availability vary; missing results/data are not fabricated.
+- `npm audit --omit=dev` reports zero runtime dependency vulnerabilities. Full audit still reports two pre-existing high-severity development-tool advisories (Vite/source-map-js); upgrade the dev toolchain separately before exposing a dev server publicly.
+
+The local SQL runners expect the existing disposable `supabase_db_wave-log` Docker container. They never reset it or connect to the linked remote project. Standard `npx supabase test db` can also run the SQL test files after migrations have been applied to a disposable local Supabase instance.
+
+---
+
 # Wave Log
+
+## Phase 8: Personalized Forecast Recommendations (Current)
+
+Top navigation is Calendar / Wave Recommendations / My Page. Statistics, equipment and preferences remain under My Page. The new screen is read-only: it never creates forecast journals or writes to Supabase.
+
+### Locations And Forecasts
+
+Only spots referenced by the authenticated user's journals are included. Exact normalized name + numeric coordinate matches share a location; their spot IDs remain associated with history. Nearby beaches or similarly named places are not guessed to be identical. Identical coordinates share the same forecast request, even when location names differ. Missing coordinates produce an unavailable state, not a request for manual coordinate entry.
+
+The default is the first available recorded spot. Selecting All explicitly loads the remaining recorded spots. A future favorites source can feed the same location shape through `journalLocations`. Both history and locations require matching `user_id`, in addition to the existing authenticated services and Supabase RLS. Each mounted account has its own forecast client; personal history is never sent to Open-Meteo.
+
+Two public requests per uncached coordinate:
+- [Marine forecast](https://open-meteo.com/en/docs/marine-weather-api): wave height, wave period, swell direction and sea surface temperature; best-match model, metric lengths, sea cell selection.
+- [Weather forecast](https://open-meteo.com/en/docs): 10m wind speed/direction and 2m air temperature; explicitly requests `wind_speed_unit=kn` and Celsius.
+
+Both request `forecast_days=7`, `timezone=auto`, `timeformat=unixtime`. The returned IANA timezone is used with Intl for DST-aware local dates and fixed 00/03/06/09/12/15/18/21 hours. Epoch seconds are UTC instants; no offset is added twice. Seven calendar dates start at today in each spot's timezone. With All selected, day offsets are relative to each spot's own local today; every result includes its actual local date/time and timezone. Past instants are removed as the clock advances. Only exact hourly samples are displayed: no interpolation, synthetic values or extrapolation. Missing model coverage stays missing, including around DST edges.
+
+Responses validate timezone, monotonic unique timestamps, hourly spacing, array lengths, numeric types and declared units. Missing fields stay null. Weather and marine failures are isolated; missing waves cannot become a recommendation from wind alone. Raw responses and original hourly samples remain in the in-memory forecast cache. Knots normalize once through the existing API parser to canonical m/s; the existing preference provider controls kts/m/s display. No historical wind values are rewritten.
+
+### Transparent Scoring
+
+Implementation and configurable thresholds: `src/recommendations/model.js`.
+
+1. One completed session ID contributes once. Foreign-owner records, future sessions and failed condition loads are excluded. Saved effective values come from the same `savedConditionRows` used in journal details. Choose the saved row nearest the session midpoint within its existing forecast display range; ties use the earlier instant. An independently saved session-wide manual row has midpoint priority. Manual clears remain null. Wind uses Phase 7's `sessionWind`; ambiguous units exclude that session's wind from scoring.
+2. Only valid `wave_rating` evaluates conditions; overall satisfaction is never substituted. Favorable means wave rating 4 or 5 with known wave height and period. Repeated hourly samples do not create additional ratings.
+3. Local personalization needs at least five rated, usable sessions at the location, including at least three favorable sessions. A selected board uses the same thresholds within that location/board; otherwise use the location's general history and explain the fallback. Names do not imply board categories.
+4. If local evidence is insufficient, at least five favorable sessions from at least two spot IDs can supply a clearly labeled cross-spot reference forecast. Local directions are not transferred between beaches, and this fallback never receives a personalized Recommended label. Otherwise show Insufficient Personal Data.
+
+| Field | Weight | Difference scale |
+| --- | ---: | ---: |
+| Wave height | 0.35 | 0.75 m |
+| Wave period | 0.25 | 3 s |
+| Wind speed | 0.20 | 8 kts, converted to m/s |
+| Wind direction | 0.10 | 90 degrees |
+| Swell direction | 0.10 | 90 degrees |
+
+For each available field with at least three favorable reference sessions, compute each session's similarity `max(0, 1 - distance / scale)`, then take the equal-session mean. Directions use shortest circular distance `min(abs(a-b) % 360, 360 - abs(a-b) % 360)`, never arithmetic direction means. Combine field similarities with their weights, renormalized over available fields. Height and period comparisons are mandatory.
+
+Recommended requires local/board evidence, similarity at least 0.75, at least 0.80 of applicable weight covered, and a valid wind-speed comparison. At least 0.50 is Moderate Fit; lower is Low Fit. Missing core forecast values are Forecast Unavailable. A missing wind comparison or insufficient coverage caps the label at Moderate even if remaining fields match. Cross-spot fallback excludes direction weights and is always labeled Insufficient Personal Data / Reference Forecast. Scores are internal similarity indices, not probabilities or confidence percentages, and are not shown with unsupported precision. Korean reasons use those same metric comparisons and disclose board/location/coverage fallbacks. Sorting prioritizes recommendation category, then similarity, then chronological time; chronological mode uses UTC instants across locations.
+
+These initial scales and thresholds are conservative product rules, not validated surf-safety thresholds or learned physical models. Low-rated sessions count toward minimum local history but are not negative training examples. Water/air temperatures are shown, not scored. Nighttime hours are included; daylight, hazards, travel time and crowd forecasts are not modeled.
+
+### Tides, Caching And Costs
+
+Existing tide labels/conventions and event counts can be viewed as explicitly historical context (latest three entries), without changing their provenance or regional numbering. They are not future predictions. There is no KHOA forecast integration in this phase; tides, tide-cycle labels and Open-Meteo sea-level estimates are excluded from numeric scoring. No high/low tide times are fabricated.
+
+Forecasts are held in account-scoped browser memory for about one hour, with in-flight deduplication and at most two location requests running concurrently (two endpoints per location). Navigation within the signed-in application reuses this cache; a full reload starts a fresh cache. Local date rollover refreshes the range. Manual refresh has a one-minute cooldown; completely failed requests retry automatically no more than once per five minutes. Successful partial results retain their error notice and can be refreshed manually. Filtering dates, boards or sort order does not refetch.
+
+For N distinct coordinates actively viewed, typical uncached/expired retrieval is 2N HTTP requests per hour, plus explicit refreshes and reloads. Provider billing-equivalent request counts can differ by query size. The [free API terms](https://open-meteo.com/en/terms) are non-commercial only and impose daily/hourly/minute limits shared by IP/application; this client does not guarantee a global quota across devices/users. There is no paid key, AI provider, new dependency or shared server cache. A commercial release or substantially larger user base requires a separate terms/capacity review; no paid service is enabled automatically. Open-Meteo/CC BY 4.0 attribution is shown.
+
+### Validation And Deployment
+
+- `npm test`: 115 tests passed, including 21 new recommendation/UI checks. Coverage includes API parsing, DST/fractional-offset zones, seven-day filtering, null/zero, spot deduplication, session-level manual values, unknown wind units, circular comparison, sparse/board/local/general cases, ranking/reasons, cache/isolation and tide preservation.
+- `npm run build`: passed. Recommendations are lazy-loaded; the pre-existing mixed static/dynamic Supabase import warning remains non-blocking.
+- Real public API probe returned 168 hourly marine/weather samples and validated units. The signed-in app also loaded a real forecast without modifying any journal. Browser checks covered 375px and desktop rendering, date/spot/board/sort filters, unit display, missing-location/error states and My Page/browser-back navigation. The dev-only `tests/browser/recommendations.html` fixture uses in-memory synthetic records, never persisted user data. Real iOS hardware/gestures and deployed Pages have not been tested.
+- No database migration, Edge Function deployment, new environment variable or RLS change is needed for Phase 8. Existing earlier-phase setup remains required.
+- Review changes, run tests/build, then commit/push only when approved. The existing main-branch GitHub Pages workflow publishes the frontend with the unchanged `/wave-log/` base. Reload the deployed page after publishing. Nothing is committed, pushed or deployed automatically.
+
+New files: `src/recommendations/{Recommendations.jsx,recommendations.css,model.js,time.js,locations.js}`, `src/services/recommendationForecast.js`, `tests/recommendations{,UI}.test.js`, `tests/browser/recommendations.{html,jsx}`. Updated: Journal, useJournalRoute, conditionApi (exports its existing JSON request helper without changing journal requests), navigation regression test and this README.
 
 ## Journal Cleanup And Personal Equipment (Current)
 
@@ -534,3 +673,200 @@ The message "현재 로그인 서비스를 사용할 수 없습니다." means th
 Create `.env.local` only if absent, using the example's exact variable names: `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY`. Fill them with your own project URL and publishable key locally. Do not use a service-role key. Restart the Vite server after changing the file, then reload the page.
 
 For GitHub Pages, set the two repository Actions secrets and run the deployment again. Vite embeds these values at build time; refreshing an old deployment cannot update them. The workflow now refuses to deploy when either value is empty. A local build can still succeed without credentials, but authentication will be unavailable.
+
+## Phase 9: Account Data Management
+
+My Page keeps statistics, equipment, preferences, and logout. Preferences now contains
+"내 데이터 내보내기" and a separate "회원 탈퇴" section. Simply opening it performs
+no export, unlink, or deletion. Deletion needs the consent checkbox and exact text
+"회원 탈퇴"; repeated clicks are ignored while a request is pending.
+
+Spot guidance is contextual: selected valid coordinates show no missing-location
+warning; domestic text-only input remains supported; overseas locations still
+require a result or map selection. Provider integrations and attribution are unchanged.
+
+### Export Format And Isolation
+
+- JSON version 1 includes all columns from the user's spots, sessions, conditions
+  (including time-specific manual edits, original hourly weather, tide events and
+  provenance), marine samples, active/inactive equipment, and preferences.
+- It also includes a derived journal summary with local timezone/date, UTC instants,
+  equipment, all historical ratings, conditions, and tides. Unresolved historical
+  timezones are marked for review, never guessed.
+- Raw numeric wind values and source metadata are unchanged. Derived effective wind
+  values are canonical m/s with an explicitly named kts companion value. Unclassified
+  wind remains raw in the original tables and is marked unknown in the summary.
+- CSV is a summary, not a full restoration backup; condition/tide arrays use JSON
+  cells. UTF-8 BOM and quoted multiline cells support Korean spreadsheets. Potential
+  spreadsheet formulas in text cells are prefixed with an apostrophe; JSON keeps
+  the original text.
+- Every query uses the signed-in user's regular client and existing RLS; child
+  tables join their owned session. Keyset pagination continues until an empty
+  response, including when the server imposes a smaller page cap.
+- Ownership is checked again before download. No export writes occur. Downloads are
+  assembled in browser memory; very large raw-source histories may need a future
+  streaming exporter. The export is a read window, not a single database snapshot:
+  avoid concurrent editing. Relationship changes abort rather than yield a partial file.
+- Auth tokens, full auth metadata, provider tokens, and server-only deletion state
+  are never part of the export. Keep downloaded files private.
+
+### Account Deletion Sequence
+
+The new `delete-account` Edge Function is disabled until an operator enables it.
+It accepts only `{confirmation:"회원 탈퇴"}`, never a browser-supplied user ID.
+
+1. Exact-origin CORS and OPTIONS are handled before application authentication.
+2. Each POST validates its bearer token with Supabase `auth.getUser(token)`.
+   Require a login within 30 minutes and exactly one verified Kakao identity.
+3. A service-only RPC checks the actual FK graph, additional public tables, custom
+   DELETE triggers, and Storage buckets. Unknown dependencies stop processing.
+   It acquires a two-minute per-user lease and records a durable unlink checkpoint.
+4. Call the official Kakao `POST https://kapi.kakao.com/v1/user/unlink` with the
+   server admin key and the verified identity's Kakao subject ID. This removes
+   only this Kakao app's service connection, NOT the Kakao account or other apps.
+   A Supabase access token is never used as a Kakao access token.
+5. Only after a matching successful Kakao response is checkpointed, use
+   `auth.admin.deleteUser(verifiedUser.id, false)`. Do not delete application rows
+   first. Existing FKs cascade from the Auth deletion in the database transaction.
+6. Only an explicit successful response clears the local Supabase session using
+   `signOut({scope:'local'})` and returns to origin + `BASE_URL`.
+
+The gateway's legacy JWT check is disabled **for this function only** in config.toml
+to support modern Supabase signing keys; the handler's getUser verification is
+mandatory on every deletion request. This is not an unauthenticated deletion API.
+All service-role and Kakao admin credentials remain in the Edge runtime.
+
+### Reviewed Relations
+
+| Parent | Child | Existing ON DELETE |
+| --- | --- | --- |
+| auth.users | surf_spots, surf_sessions, user_equipment, user_preferences | CASCADE |
+| surf_sessions | surf_session_conditions, surf_session_marine_samples | CASCADE |
+| surf_spots (id, user_id) | surf_sessions (spot_id, user_id) | NO ACTION |
+| auth.users | new account_deletion_requests | CASCADE |
+
+Time-specific conditions, hourly weather originals and tide information are JSON
+inside surf_session_conditions, not independent tables. Marine samples' spot_id
+is a provenance snapshot; session_id supplies their deletion FK. The simultaneous
+Auth cascades were tested locally with the spot NO ACTION FK unchanged.
+
+No Storage feature exists in this checkout. Production Storage contents have NOT
+been inspected. Any bucket, even empty, blocks account deletion until its
+ownership and cleanup policy have been implemented and reviewed. No Storage
+objects are deleted through SQL or guessed from filenames. Unexpected public
+tables, FK changes or DELETE triggers likewise require a fresh deletion review.
+
+### Manual Deployment (Not Performed By This Change)
+
+New migration: `supabase/migrations/20261202000000_account_deletion.sql`.
+It adds only server-private deletion checkpoints and guarded RPCs. It does not
+rewrite journals, timestamps, or existing RLS/foreign keys. Browser roles cannot
+read or write the checkpoint or execute its RPCs.
+
+From the wave-log repository, inspect pending migrations first:
+
+```sh
+npx supabase link --project-ref mtfbtokzodgmppcmbghu
+npx supabase migration list --linked
+npx supabase db push --linked --dry-run
+```
+
+Review **all** pending files, including the earlier international-spots migration,
+and take a project backup before approving them. Then, as a separate manual step:
+
+```sh
+npx supabase db push --linked
+npx supabase migration list --linked
+```
+
+Run `supabase/tests/audit_account_deletion.sql` in Supabase SQL Editor. It is
+read-only and reports FKs, custom triggers, Storage counts and the dependency
+guard. Resolve any guard failure; do not remove protections simply to enable deletion.
+
+In Supabase Dashboard > Edge Functions > Secrets, configure:
+
+| Secret | Value / purpose |
+| --- | --- |
+| KAKAO_ADMIN_KEY | Admin key for the SAME Kakao application used by login; not the REST API key or OAuth client secret |
+| ACCOUNT_ALLOWED_ORIGINS | `http://localhost:5173,http://localhost:5174,http://127.0.0.1:5173,http://127.0.0.1:5174,https://gyyomee.github.io` |
+| ACCOUNT_DELETION_ENABLED | Keep `false` until review and isolated staging tests are complete; then set `true` |
+
+Hosted Edge Functions also need their built-in `SUPABASE_URL`,
+`SUPABASE_ANON_KEY`, and `SUPABASE_SERVICE_ROLE_KEY`. These are server runtime
+settings, unrelated to the frontend's `VITE_SUPABASE_PUBLISHABLE_KEY`. Never put
+Kakao admin or service-role values in VITE variables, GitHub Pages, source files,
+command arguments, screenshots or test fixtures. Existing local env files and
+GitHub Actions secrets need no changes.
+
+In Kakao Developers, retrieve the application's admin key, confirm it belongs to
+the Supabase Kakao login app, and verify any configured admin-key/IP restrictions
+permit the deployment's server requests. Do not change login redirect URLs.
+
+Deploy the function manually (configuration supplies its JWT setting):
+
+```sh
+npx supabase functions deploy delete-account --project-ref mtfbtokzodgmppcmbghu
+```
+
+Test only with a deliberately disposable account in an isolated staging project.
+Do not test deletion using the owner's real surfing account. Publish the frontend
+through the existing GitHub Pages workflow only after the server prerequisites are
+ready. Neither deployment nor commit/push is automated by this change.
+
+### Partial Failures And Limitations
+
+Kakao unlink and Supabase Auth deletion cannot share one transaction. The UI never
+labels a failed or uncertain request as successful.
+
+- Unlink failure: stop before Auth deletion. Do not interpret Kakao "not linked"
+  errors as proof that this request succeeded.
+- Unlink succeeded but checkpoint failed: stop, require operator reconciliation.
+  Do not manually mark completion without verifying the Kakao app and identity.
+- Auth deletion failed after recorded unlink: app data remains unless the result
+  was uncertain. Retry can reuse the confirmed checkpoint. A new Kakao login
+  resets that checkpoint because the service may have been linked again.
+- Network timeout after an upstream action: the outcome may be unknown. Verify
+  Auth existence and the checkpoint server-side before recovery. Do not guess,
+  bulk-delete, or falsely report rollback of Kakao's already completed action.
+- An unlink initiated externally by the user in Kakao is not yet handled by a
+  webhook. A future verified unlink callback is separate work.
+- Supabase-issued access JWTs can remain valid until expiry after deletion.
+  All owned rows and refresh sessions are deleted; RLS/FKs prevent access to another
+  user's data or creation of rows for the removed Auth user. Exported files, project
+  backups, provider retention and operational logs are not erased by this UI.
+- The dependency guard protects the reviewed schema, not unrelated schemas with
+  undocumented ownership and no FK. Review such external resources before enabling.
+
+### Verification
+
+```sh
+npm test
+npm run build
+node tests/verifyInternationalMigration.mjs
+node tests/verifyLegacyTimezoneMigration.mjs
+node tests/verifyEquipmentMigration.mjs
+```
+
+The SQL runners explicitly target local Docker container `supabase_db_wave-log`,
+apply pending SQL inside each test transaction and roll everything back. Never
+redirect these fixture/deletion tests to production. The new SQL test verifies
+cascade cleanup, unchanged second-user records, role restrictions, concurrency,
+checkpoint retries and blocked unknown FK/Storage dependencies.
+The Edge handler tests use injected mocks: they do NOT call real Kakao unlink or
+Supabase Admin deletion. `tests/browser/account.html` is a dev-only mock UI fixture,
+not a production bundle entry. No live account deletion has been verified.
+
+References: [Supabase Admin deleteUser](https://supabase.com/docs/reference/javascript/auth-admin-deleteuser),
+[Supabase user deletion and Storage restrictions](https://supabase.com/docs/guides/auth/managing-user-data),
+[Kakao unlink requirements](https://developers.kakao.com/docs/en/kakaologin/common#unlink),
+[Kakao REST unlink](https://developers.kakao.com/docs/en/kakaologin/rest-api#unlink).
+
+## Phase 10 QA
+
+See [the Phase 10 QA report](docs/phase10-qa.md) for verified results, remaining
+release gates, and manual deployment steps. The new
+`20261203000000_timezone_condition_validation.sql` migration allows validated IANA
+tide events and fractional-offset hourly marine samples without rewriting journal
+rows or UTC timestamps. Review pending migrations and backups before applying it
+manually. No remote migration or function deployment was performed by this QA pass.
+Keep account deletion disabled until isolated live-provider E2E validation passes.

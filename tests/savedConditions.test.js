@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { savedConditionRows, calendarConditions, formatSaved } from '../src/journal/savedConditions.js'
 
-const session={id:'s',started_at:'2026-11-01T00:00:00Z',ended_at:'2026-11-01T06:00:00Z',wave_rating:5}
+const session={spot:{country:'KR'},id:'s',started_at:'2026-11-01T00:00:00Z',ended_at:'2026-11-01T06:00:00Z',wave_rating:5}
 function snapshot(time,height,manual=false) {
   return {id:time,forecast_at:time,started_at:time,ended_at:new Date(Date.parse(time)+1).toISOString(),wave_height:height,wave_period:9,manual_fields:manual?['wave_height']:[],api_values:{wave_height:{value:0.5}}}
 }

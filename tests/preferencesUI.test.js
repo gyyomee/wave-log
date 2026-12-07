@@ -23,7 +23,7 @@ test('My Page exposes the existing statistics/settings/logout and units stay con
     let state=forecastState({context,condition_hourly:[{fields:['wind_speed'],metadata:{context,wind_speed_unit:'m/s'},rows:[{sampled_at:start,wind_speed:4}]}]},ranges,context)
     state=editTimestamp(state,state._forecast[0],'wind_speed',windFromInput(10,'kts'),context)
     const initial=JSON.stringify(state)
-    const session={id:'s',spot_id:'p',started_at:start,ended_at:end,conditions:state}
+    const session={session_timezone:'Asia/Seoul',id:'s',spot_id:'p',started_at:start,ended_at:end,conditions:state}
     for(const unit of ['kts','m/s','kts','m/s']) {
       const settings=render(unit,PreferencesPage)
       assert.match(settings,new RegExp('checked="" value="'+unit+'"'))

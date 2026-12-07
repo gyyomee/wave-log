@@ -1,6 +1,6 @@
 import { authenticatedClient, execute, pickFields, result } from './dataAccess.js'
 
-const fields = ['name', 'region', 'country', 'latitude', 'longitude']
+const fields = ['name', 'region', 'country', 'latitude', 'longitude', 'country_code', 'country_name', 'timezone', 'search_provider', 'external_place_id']
 
 export function listSpots() {
   return execute(async () => {

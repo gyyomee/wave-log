@@ -56,7 +56,7 @@ test('condition save preserves legacy values, hourly originals and separate inte
   assert.equal(loaded.condition_intervals[0].wave_height,2.1)
   assert.equal(loaded.wave_height,1.7)
   assert.equal(loaded.condition_intervals[1].manual_origins.wave_height.api.value,1)
-  const rows=savedConditionRows({started_at:start,ended_at:end,conditions:loaded})
+  const rows=savedConditionRows({session_timezone:"Asia/Seoul",started_at:start,ended_at:end,conditions:loaded})
   assert.equal(rows[1].values.wave_height,2.6)
   assert.equal(rows[2].values.wave_height,null)
   assert.equal(rows[1].values.wind_direction,44.7)
@@ -76,7 +76,7 @@ test('condition save preserves legacy values, hourly originals and separate inte
     assert.equal(twice.wind_speed,expected ?? 10,'unknown original must survive')
     assert.deepEqual(twice.api_values,once.api_values,'no repeated conversion')
     assert.deepEqual(twice.manual_origins,wind.manual_origins || {})
-    assert.equal(sessionWind({started_at:start,ended_at:end,conditions:twice}).value,expected)
+    assert.equal(sessionWind({session_timezone:"Asia/Seoul",started_at:start,ended_at:end,conditions:twice}).value,expected)
     if(name==='manual') assert.equal(toKnots(twice.wind_speed),10)
   }
 })

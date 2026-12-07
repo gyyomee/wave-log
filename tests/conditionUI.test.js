@@ -27,7 +27,7 @@ test('rating and compass controls render without activation checkboxes or precis
     const ranges = forecastRange('2026-10-01T08:00:00+09:00','2026-10-01T14:00:00+09:00')
     const state = forecastState({},ranges,'')
     state.tide_events = [{ id:'test', type:'high', date:'2026-10-02', time:'01:00', source:'manual', height_cm:null }]
-    const markup = renderToStaticMarkup(React.createElement(Editor,{ data:{ state,setState(){},ranges,ctx:'',suits:[],start:'2026-10-01T08:00:00+09:00' } }))
+    const markup = renderToStaticMarkup(React.createElement(Editor,{ data:{timezone:"Asia/Seoul", state,setState(){},ranges,ctx:'',suits:[],start:'2026-10-01T08:00:00+09:00' } }))
     assert.match(markup,/2026-10-01 06:00/)
     assert.match(markup,/2026-10-01 15:00/)
     assert.doesNotMatch(markup,/이전 시간 구간 기록/)

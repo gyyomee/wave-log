@@ -1,6 +1,8 @@
 -- Run after migration in a disposable Supabase project as postgres.
 -- Fixtures and helper functions are always rolled back on success.
 begin;
+-- Fixture-only timezone default; this DDL rolls back with the assertions.
+alter table public.surf_sessions alter column session_timezone set default 'Asia/Seoul';
 insert into auth.users(id) values
   ('00000000-0000-4000-8000-000000000001'),
   ('00000000-0000-4000-8000-000000000002');

@@ -7,7 +7,7 @@ const spot = { latitude: 37.8, longitude: 129 }
 const now = Date.parse('2025-06-03T00:00:00Z')
 const request = requestFor(session, spot, now)
 const hour = Date.parse('2025-06-01T15:00:00Z') / 1000
-const body = { latitude: 37.75, longitude: 129.1, hourly: { time: [hour - 3600, hour, hour, hour + 3600], wave_height: [9, 0, 3, 9], swell_wave_period: [null, null, null, null] } }
+const body = { hourly_units:{wave_height:'m'}, latitude: 37.75, longitude: 129.1, hourly: { time: [hour - 3600, hour, hour, hour + 3600], wave_height: [9, 0, 3, 9], swell_wave_period: [null, null, null, null] } }
 
 test('coordinates reject absent, partial and invalid inputs, accept zero', () => {
   for (const s of [{}, { latitude: '', longitude: 2 }, { latitude: 91, longitude: 0 }, { latitude: 0, longitude: Infinity }]) assert.throws(() => coordinates(s))

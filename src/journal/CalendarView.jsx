@@ -1,4 +1,5 @@
-import { monthDays, seoulParts } from './dates'
+import { monthDays } from './dates'
+import { calendarDate } from '../lib/timezones'
 import { calendarConditions, formatSaved } from './savedConditions'
 
 export function WaveSummary({ session }) {
@@ -8,7 +9,8 @@ export function WaveSummary({ session }) {
 export default function CalendarView({ month, sessions, date, today, onDateChange }) {
   const days=new Map()
   for(const session of sessions) {
-    const key=seoulParts(session.started_at).date
+    const key=calendarDate(session)
+    if(!key)continue
     if(!days.has(key)) days.set(key,[])
     days.get(key).push(session)
   }

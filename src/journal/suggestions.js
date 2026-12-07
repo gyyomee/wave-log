@@ -5,8 +5,8 @@ export const ratingValue = value => Number(value) === 0 ? null : Number(value)
 export async function savePlace(spots, selectedId, place, create, update) {
   const selected = spots.find(s => s.id === selectedId)
   const same = spots.find(s => nameKey(s.name) === nameKey(place.name) && s.latitude != null && s.longitude != null && Number(s.latitude) === place.latitude && Number(s.longitude) === place.longitude)
-  if (!selected && same) return { spot: same, created: false }
-  const values = { latitude: place.latitude, longitude: place.longitude, region: place.region, country: place.country }
+  if (!selected && same) return { spot: place.timezone && !same.timezone ? await update(same.id,{timezone:place.timezone}) : same, created: false }
+  const values = { latitude: place.latitude, longitude: place.longitude, region: place.region, country: place.country, ...Object.fromEntries(['country_code','country_name','timezone','search_provider','external_place_id'].filter(key=>place[key]!==undefined).map(key=>[key,place[key]])) }
   if (selected) return { spot: await update(selected.id, values), created: false }
   return { spot: await create({ name: cleanName(place.name), ...values }), created: true }
 }

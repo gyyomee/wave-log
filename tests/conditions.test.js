@@ -64,7 +64,8 @@ test('prefill supports partial failures, does not request missing coordinates', 
     const params = new URL(url).searchParams
     const hourly = { time: [Date.parse('2025-06-02T01:00:00Z') / 1000] }
     for (const key of params.get('hourly').split(',')) hourly[key] = [key === 'sea_surface_temperature' ? 19 : 1]
-    return { ok: true, json: async () => ({ hourly }) }
+    const hourly_units=Object.fromEntries(Object.keys(hourly).filter(k=>k!=='time').map(k=>[k,k.includes('temperature')?'°C':k.includes('direction')?'°':k.includes('period')?'s':'m']))
+    return { ok: true, json: async () => ({ hourly,hourly_units }) }
   }
   await fetchConditionSnapshot(session, {}, { fetcher })
   assert.equal(calls,0)
