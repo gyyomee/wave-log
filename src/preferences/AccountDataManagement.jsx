@@ -35,7 +35,7 @@ export default function AccountDataManagement({userId,onDeleted,exportData=expor
   return <div className="account-data">
     <section aria-labelledby="export-heading">
       <h3 id="export-heading">내 데이터 내보내기</h3>
-      <p>JSON에는 일지와 환경·조석 정보, 스팟, 장비, 환경설정이 포함됩니다. CSV는 일지 요약입니다.</p>
+      <p>JSON에는 일지와 환경·조석 정보, 스팟, 장비, 서핑 노트, 환경설정이 포함됩니다. CSV는 일지 요약입니다.</p>
       <p>내보내는 동안 다른 창에서 기록을 수정하지 마세요. 다운로드 파일은 안전하게 보관해 주세요.</p>
       <div className="actions">
         <button type="button" disabled={!!busy || !userId || deleted} onClick={()=>exportFile('json')}>JSON 내보내기</button>
@@ -44,7 +44,7 @@ export default function AccountDataManagement({userId,onDeleted,exportData=expor
     </section>
     <section className="account-danger" aria-labelledby="delete-heading">
       <h3 id="delete-heading">회원 탈퇴</h3>
-      <p>탈퇴하면 Wave Log 계정과 모든 일지, 환경·조석 기록, 스팟, 장비, 환경설정이 영구 삭제되어 복구할 수 없습니다. 먼저 데이터를 내보내 주세요.</p>
+      <p>탈퇴하면 Wave Log 계정과 모든 일지, 환경·조석 기록, 스팟, 장비, 서핑 노트, 환경설정이 영구 삭제되어 복구할 수 없습니다. 먼저 데이터를 내보내 주세요.</p>
       <p>Wave Log의 카카오 연결도 해제됩니다. 카카오 계정 자체나 다른 서비스는 삭제되지 않습니다.</p>
       <p>최근 30분 안에 로그인한 계정만 탈퇴할 수 있습니다.</p>
       {deleted ? <button type="button" disabled={!!busy} onClick={()=>run('cleanup',cleanup)}>로그아웃 마치기</button> :

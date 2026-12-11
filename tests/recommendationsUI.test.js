@@ -23,6 +23,7 @@ test('recommendation UI includes filters, unavailable/loading states, attributio
     const row={location:{key:'s',name:'Long beach name',region:'Region'},sampled_at:'2026-11-23T00:00:00Z',date:'2026-11-23',time:'09:00',timezone:'Asia/Seoul',wave_height:1,wave_period:9,wind_speed:5,wind_direction:90,swell_direction:0,water_temperature:null,air_temperature:20,result:{label:'추천',status:'recommended',support:5,mode:'local',reasons:['과거 높은 평가를 남긴 파고와 비슷합니다.']}}
     const output=unit=>renderToStaticMarkup(React.createElement(PreferencesContext.Provider,{value:{unit}},React.createElement(RecommendationResults,{rows:[row]})))
     assert.match(output('kts'),/9.7 kts/);assert.match(output('m/s'),/5 m\/s/)
+    for(const unit of ['kts','m/s']) {assert.doesNotMatch(output(unit),/평균 풍속|풍속 집계/);assert.match(output(unit),/풍속/);assert.match(output(unit),/풍향/);assert.match(output(unit),/90°/)}
     assert.match(output('kts'),/비교에 사용한 기록.*5.*회/)
     assert.doesNotMatch(output('kts'),/확률.*%|모델|API/)
     const css=await readFile(new URL('../src/recommendations/recommendations.css',import.meta.url),'utf8')

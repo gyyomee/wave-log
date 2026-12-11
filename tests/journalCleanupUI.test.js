@@ -16,7 +16,7 @@ test('top navigation keeps calendar/My Page and preserves creation and nested st
   assert.match(source,/onStatistics={\(\)=>navigate\('statistics'\)}/)
   assert.match(source,/onSettings={\(\)=>navigate\('preferences'\)}/)
   assert.doesNotMatch(nav,/기록 추가|\['add'/)
-  assert.match(source,/onClick={\(\) => navigate\('add'\)}>기록 추가/)
+  assert.match(source,/onClick={\(\) => navigate\('add'\)}><Icon name="plus"\/>기록 추가/)
 })
 test('displayed default and existing ratings save with no confirmation requirement (mocked)',async()=>{
   const keys=['overall_rating','wave_rating','crowd_level']

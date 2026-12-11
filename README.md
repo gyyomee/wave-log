@@ -870,3 +870,11 @@ tide events and fractional-offset hourly marine samples without rewriting journa
 rows or UTC timestamps. Review pending migrations and backups before applying it
 manually. No remote migration or function deployment was performed by this QA pass.
 Keep account deletion disabled until isolated live-provider E2E validation passes.
+
+## Phase 10.3: 서핑 노트와 모바일 통계
+
+마이페이지의 나의 서핑 노트는 목표/연습 노트를 별도로 저장합니다.
+신규 `20261210000000_surf_notes.sql`은 소유자 RLS와 계정 삭제 의존성 점검을 함께 갱신합니다.
+운영 DB에는 자동 적용하지 않았습니다. 노트와 JSON 내보내기를 사용하기 전에 마이그레이션을 적용하세요.
+모바일 통계는 같은 계산 결과를 카드로, 데스크톱은 기존 표로 표시합니다.
+[구현·검증·수동 적용 안내](docs/phase10-3-notes-statistics.md)를 참고하세요.

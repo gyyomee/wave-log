@@ -26,7 +26,7 @@ async function pages(client,table,key,userId,child=false) {
   return rows
 }
 
-export function exportDocument({userId,nickname,spots,sessions,conditions,marine,equipment,preferences,startedAt,completedAt}) {
+export function exportDocument({userId,nickname,spots,sessions,conditions,marine,equipment,preferences,notes=[],startedAt,completedAt}) {
   const bySpot=new Map(spots.map(s=>[s.id,s])),byCondition=new Map(conditions.map(c=>[c.session_id,c]))
   const summary=sessions.map(raw=>{
     const session={...raw,spot:bySpot.get(raw.spot_id),conditions:byCondition.get(raw.id)},zone=sessionTimezone(session)
@@ -48,7 +48,7 @@ export function exportDocument({userId,nickname,spots,sessions,conditions,marine
     account:{id:userId,nickname},
     units:{effective_wind_speed:'m/s',effective_wind_speed_kts:'kts',raw_wind_speed:'Use each raw record provenance; unknown units are not guessed.',wave_height:'m',wave_period:'s',temperature:'C',tide_height:'cm'},
     consistency:'Read-only paginated export, not a transaction snapshot. Avoid editing records during export.',
-    tables:{surf_spots:spots,surf_sessions:sessions,surf_session_conditions:conditions,surf_session_marine_samples:marine,user_equipment:equipment,user_preferences:preferences},
+    tables:{surf_spots:spots,surf_sessions:sessions,surf_session_conditions:conditions,surf_session_marine_samples:marine,user_equipment:equipment,user_preferences:preferences,surf_notes:notes},
     journal_summary:summary,
   }
 }
@@ -66,6 +66,7 @@ async function readMyData(expectedUserId) {
   const conditions=await pages(client,'surf_session_conditions','session_id',userId,true)
   const marine=await pages(client,'surf_session_marine_samples','id',userId,true)
   const equipment=await pages(client,'user_equipment','id',userId)
+  const notes=await pages(client,'surf_notes','id',userId)
   const preferences=await pages(client,'user_preferences','user_id',userId)
   const sessionIds=new Set(sessions.map(s=>s.id)),spotIds=new Set(spots.map(s=>s.id))
   if(sessions.some(s=>!spotIds.has(s.spot_id)) || [...conditions,...marine].some(c=>!sessionIds.has(c.session_id)))
@@ -74,7 +75,7 @@ async function readMyData(expectedUserId) {
   if(final.error || final.data?.user?.id!==userId)fail()
   const metadata=final.data.user.user_metadata || {}
   const nickname=[metadata.nickname,metadata.preferred_username,metadata.name].find(v=>typeof v==='string'&&v.trim()) || '서퍼'
-  return exportDocument({userId,nickname,spots,sessions,conditions,marine,equipment,preferences,startedAt,completedAt:new Date().toISOString()})
+  return exportDocument({userId,nickname,spots,sessions,conditions,marine,equipment,preferences,notes,startedAt,completedAt:new Date().toISOString()})
 }
 export function csvCell(value) {
   let text=value==null?'':typeof value==='object'?JSON.stringify(value):String(value)

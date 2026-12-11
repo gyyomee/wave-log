@@ -12,6 +12,7 @@ test('complete own-data export paginates under a small server cap, preserves raw
       {session_id:'s2',wind_speed:8,owner_session:{user_id:'a'}},
     ],
     surf_session_marine_samples:[{id:'m',session_id:'s0',wave_height:0,data_model:'source-fixture',owner_session:{user_id:'a'}}],
+    surf_notes:[{id:'n',user_id:'a',category:'goal',content:'목표\n다음 줄',is_completed:true}],
     user_equipment:[{id:'e',user_id:'a',name:'보드',is_active:false}],
     user_preferences:[{user_id:'a',wind_speed_unit:'kts'}],
   }
@@ -38,6 +39,7 @@ test('complete own-data export paginates under a small server cap, preserves raw
   const {exportMyData,exportCSV,csvCell,exportDocument}=await import('../src/services/dataExport.js')
   const before=JSON.stringify(data),doc=await exportMyData('a')
   assert.equal(doc.tables.surf_sessions.length,5)
+  assert.deepEqual(doc.tables.surf_notes,data.surf_notes)
   assert.ok(calls.filter(c=>c[0]==='surf_sessions').length>=4,'continues until empty even when pages are capped below requested limit')
   assert.equal(JSON.stringify(data),before)
   assert.equal(doc.tables.surf_session_conditions[0].wind_speed,10)

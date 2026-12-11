@@ -32,8 +32,8 @@ test('My Page exposes the existing statistics/settings/logout and units stay con
       assert.ok(editor.includes('value="'+(unit==='kts' ? '10' : '5.144444')+'"'))
       assert.ok(render(unit,Detail,{session}).includes(unit==='kts' ? '10 kts' : '5.1 m/s'))
       const stats=render(unit,Statistics,{sessions:[session],spots:[],onOpen(){}})
-      assert.ok(stats.includes(unit==='kts' ? '10 kts' : '5.1 m/s'))
-      assert.match(stats,/1개 기록/)
+      assert.doesNotMatch(stats,/평균 풍속|풍속 집계|10 kts|5\.1 m\/s/)
+      assert.match(stats,/기록 수/)
     }
     assert.equal(JSON.stringify(state),initial,'display only must not modify unsaved overrides')
     const reset=resetTimestamp(state,state._forecast[0],'wind_speed',context)

@@ -25,7 +25,7 @@ test('saved detail has one clean conditions table and calendar distinguishes sam
     const journal=readFileSync(new URL('../src/journal/Journal.jsx',import.meta.url),'utf8')
     assert.ok(journal.indexOf('<CalendarView')<journal.indexOf('<Rows sessions={daily}'))
     assert.match(journal,/onDateChange={setDate}/)
-    assert.match(journal,/수정<\/button>.*삭제/)
+    assert.match(readFileSync(new URL('../src/journal/SessionDetail.jsx',import.meta.url),'utf8'),/수정<\/button>.*삭제/)
     assert.doesNotMatch(journal,/목록으로|마이페이지로/)
     assert.match(journal,/window.confirm/)
     assert.ok(!calendar.includes('5/5'))

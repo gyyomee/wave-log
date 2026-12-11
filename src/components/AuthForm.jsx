@@ -22,7 +22,6 @@ export default function AuthForm() {
       <section className="auth-panel" aria-labelledby="auth-title">
         <div className="brand">
           <h1 id="auth-title">Wave Log</h1>
-          <p>나의 파도를 기록하다</p>
         </div>
         <button className="kakao-button" type="button" disabled={submitting || !isConfigured} onClick={handleLogin}>
           {submitting ? '카카오로 이동 중...' : '카카오로 시작하기'}

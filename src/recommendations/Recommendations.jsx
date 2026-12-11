@@ -1,3 +1,4 @@
+import ForecastDates from './ForecastDates'
 import { useEffect, useMemo, useState } from 'react'
 import { journalLocations } from './locations.js'
 import { preferenceHistory, preferenceProfile, scoreForecast, rankRecommendations, historicalTides } from './model.js'
@@ -55,9 +56,9 @@ export default function Recommendations({sessions,spots,userId,client,loading=fa
   return <section className="recommendations"><div className="toolbar"><h2>파도 추천</h2><button type="button" className="forecast-refresh" title="예보 새로고침" aria-label="예보 새로고침" disabled={!client || loading || pending || !targets.some(l=>l.available)} onClick={reload}>↻</button></div>
     {loading ? <p role="status">서핑 기록 불러오는 중...</p> : error ? <p role="alert">기록을 모두 불러온 뒤 추천을 확인할 수 있습니다.</p> : !locations.length ? <p className="empty">서핑 일지를 남긴 스팟이 없습니다.</p> : <>
       <div className="recommendation-filters"><label>스팟<select value={chosen} onChange={e=>setSelection(e.target.value)}><option value="all">전체 스팟</option>{locations.map(l=><option key={l.key} value={l.key}>{l.name}{l.region ? ' · '+l.region : ''}{!l.available ? ' · 위치 없음' : ''}</option>)}</select></label>
-        <label>날짜<select value={day} onChange={e=>setDay(Number(e.target.value))}>{Array.from({length:7},(_,i)=><option key={i} value={i}>{days ? days[i]+(i===0 ? ' · 오늘' : '') : (i===0 ? '오늘' : i===1 ? '내일' : i+'일 후')+' · 스팟 현지 날짜'}</option>)}</select></label>
         <label>서핑보드<select value={board} onChange={e=>setBoard(e.target.value)}><option value="">전체 보드 기록</option>{boards.map(name=><option key={name} value={name}>{name}</option>)}</select></label>
         <label>정렬<select value={sort} onChange={e=>setSort(e.target.value)}><option value="time">시간순</option><option value="recommended">추천순</option></select></label></div>
+      <ForecastDates days={days} day={day} onChange={setDay}/>
       {targets.map(location=>{
         const state=states[location.key],data=state?.data
         const tides=historicalTides(sessions,location,userId,now)

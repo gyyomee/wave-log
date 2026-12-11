@@ -18,8 +18,9 @@ const sessions=spots.flatMap(spot=>Array.from({length:spot.id==='a'?5:1},(_,i)=>
   conditions:{wave_height:1,wave_period:9,wind_speed:10,wind_direction:0,swell_direction:0,manual_fields:['wave_height','wave_period','wind_speed','wind_direction','swell_direction']},
 })))
 function Fixture() {
-  const [unit,setUnit]=useState('kts'),[fail,setFail]=useState(false)
+  const [unit,setUnit]=useState('kts'),[fail,setFail]=useState(false),[loads,setLoads]=useState(0)
   const client=useMemo(()=>({load:async()=>{
+    setLoads(n=>n+1)
     if(fail) throw new Error('테스트 예보 오류')
     const today=localParts(Date.now(),'Asia/Seoul').date,start=Date.parse(today+'T00:00:00+09:00')
     return {timezone:'Asia/Seoul',fetchedAt:new Date().toISOString(),errors:[],hourly:Array.from({length:168},(_,i)=>({
@@ -27,6 +28,6 @@ function Fixture() {
       wind_speed:fromKnots(10),wind_direction:0,swell_direction:0,water_temperature:null,air_temperature:16,
     }))}
   }}),[fail])
-  return <div className="journal-shell"><header><h1>Wave Log · 테스트 데이터</h1><label>테스트 단위<select value={unit} onChange={e=>setUnit(e.target.value)}><option value="kts">kts</option><option value="m/s">m/s</option></select></label><label><input type="checkbox" checked={fail} onChange={e=>setFail(e.target.checked)}/> 예보 오류 모의</label></header><main className="journal-content"><PreferencesContext.Provider value={{unit}}><Recommendations userId="fixture" sessions={sessions} spots={spots} client={client}/></PreferencesContext.Provider></main></div>
+  return <div className="journal-shell"><header><h1>Wave Log · 테스트 데이터</h1><output aria-label="예보 조회 횟수">{loads}</output><label>테스트 단위<select value={unit} onChange={e=>setUnit(e.target.value)}><option value="kts">kts</option><option value="m/s">m/s</option></select></label><label><input type="checkbox" checked={fail} onChange={e=>setFail(e.target.checked)}/> 예보 오류 모의</label></header><main className="journal-content"><PreferencesContext.Provider value={{unit}}><Recommendations userId="fixture" sessions={sessions} spots={spots} client={client}/></PreferencesContext.Provider></main></div>
 }
 createRoot(document.getElementById('root')).render(<Fixture/>)

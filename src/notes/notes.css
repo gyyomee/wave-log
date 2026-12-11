@@ -1,0 +1,28 @@
+.notes-introduction, .note-description { color: var(--text-muted); line-height: 1.7; }
+.notes-introduction { margin-bottom: 24px; }
+.note-section { padding: 24px 0; border-top: 1px solid var(--border); min-width: 0; }
+.journal-content .note-section h3 { font-family: var(--font-ui); font-size: 18px; font-weight: 600; margin: 0 0 8px; }
+.note-description { margin: 0 0 16px; font-size: 14px; }
+.note-create { display: grid; gap: 10px; margin-bottom: 16px; }
+.surf-notes label { display: grid; gap: 8px; min-width: 0; }
+.surf-notes textarea { width: 100%; min-height: 92px; resize: vertical; line-height: 1.7; }
+.note-form-actions, .note-footer, .note-meta { display: flex; align-items: center; gap: 8px 12px; flex-wrap: wrap; }
+.note-form-actions, .note-footer { justify-content: space-between; }
+.note-form-actions small, .note-meta { color: var(--text-muted); font-family: var(--font-ui); font-size: 13px; }
+.note-list { list-style: none; padding: 0; margin: 0; display: grid; gap: 10px; }
+.surf-note { min-width: 0; border: 1px solid var(--border); border-radius: var(--radius); padding: 12px 16px; background: var(--surface); }
+.surf-note.completed { background: var(--mist); }
+.surf-note.completed .note-content { color: var(--text-muted); }
+.note-content { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.8; margin: 0; min-width: 0; }
+.note-body { margin-bottom: 8px; }
+.note-sections { display: grid; grid-template-columns: minmax(0,1fr); gap: 24px; align-items: start; }
+.note-section-controls, .note-completion { display: flex; align-items: center; justify-content: space-between; gap: 8px 12px; flex-wrap: wrap; margin-bottom: 12px; }
+.note-completion { font-size: 14px; }
+.note-completion > span { color: var(--text-muted); }
+.surf-notes .completed-visibility { display: flex; align-items: center; gap: 8px; min-height: 44px; font-size: 13px; cursor: pointer; }
+.completed-visibility input { width: 20px; height: 20px; margin: 0; accent-color: var(--ocean-deep); }
+@media(min-width: 900px) {
+  .note-sections { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 32px; }
+}
+.surf-note .actions { justify-content: flex-end; margin-left: auto; }
+.surf-note form { display: grid; gap: 12px; }
