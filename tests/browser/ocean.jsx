@@ -29,7 +29,7 @@ const start='2026-12-07T00:00:00Z',end='2026-12-07T06:00:00Z',ctx=JSON.stringify
 const original=forecastState({context:ctx,wetsuit:'4/3mm 풀슈트',tide_cycle_label:'조금',tide_events:[{id:'t',type:'high',date:'2026-12-07',time:'10:30',height_cm:120,source:'manual',timezone:'Asia/Seoul',occurred_at:'2026-12-07T01:30:00Z'}],condition_hourly:[{fields:['wave_height','wave_period','swell_direction','wind_speed','wind_direction','water_temperature','air_temperature'],metadata:{context:ctx,wind_speed_unit:'m/s'},rows:ranges.map(r=>({sampled_at:r.forecast_at,wave_height:.8,wave_period:9,swell_direction:270,wind_speed:4,wind_direction:45,water_temperature:16,air_temperature:18}))}]},ranges,ctx)
 const spots=[{id:'test',user_id:'fixture',name:'테스트 해변',region:'테스트 지역',country_code:'KR',timezone:'Asia/Seoul',latitude:36,longitude:126}]
 const equipment=[{id:'board',equipment_type:'surfboard',name:'테스트 롱보드',is_active:true},{id:'suit',equipment_type:'wetsuit',name:'4/3mm 풀슈트',is_active:true}]
-const client={load:async()=>{const day=localParts(Date.now(),'Asia/Seoul').date,base=Date.parse(day+'T00:00:00+09:00');return{timezone:'Asia/Seoul',fetchedAt:new Date().toISOString(),errors:[],hourly:Array.from({length:168},(_,i)=>({sampled_at:new Date(base+i*3600000).toISOString(),wave_height:.8,wave_period:9,wind_speed:4,wind_direction:45,swell_direction:270,water_temperature:16,air_temperature:18}))}}}
+const client={load:async()=>{const day=localParts(Date.now(),'Asia/Seoul').date,base=Date.parse(day+'T00:00:00+09:00');return{timezone:'Asia/Seoul',fetchedAt:new Date().toISOString(),errors:[],hourly:Array.from({length:168},(_,i)=>({sampled_at:new Date(base+i*3600000).toISOString(),wave_height:.8,wave_period:9,wind_speed_kn:8,wind_direction:45,swell_direction:270,water_temperature:16,air_temperature:18}))}}}
 
 function Fixture(){
  const [page,setPage]=useState('journal'),[date,setDate]=useState('2026-12-07'),[month,setMonth]=useState('2026-12'),[filter,setFilter]=useState(''),[view,setView]=useState('calendar')
@@ -41,7 +41,7 @@ function Fixture(){
  const open=()=>{scroll.remember(session.id);setPage('detail')}
  function move(delta){const next=shiftMonth(month,delta);setMonth(next);setDate(next+'-01')}
  return <PreferencesContext.Provider value={{unit,ready:true,change:setUnit}}><EquipmentContext.Provider value={{items:equipment,loading:false,error:'',register:async()=>[],rename:async()=>{},archive:async()=>{}}}>
- <div className="journal-shell"><JournalHeader/><nav className="journal-nav" aria-label="메인 메뉴">{[['journal','캘린더'],['recommendations','파도 추천'],['account','마이페이지']].map(([key,label])=><button key={key} aria-current={page===key?'page':undefined} onClick={()=>setPage(key)}>{label}</button>)}</nav>
+ <div className="journal-shell"><JournalHeader/><nav className="journal-nav" aria-label="메인 메뉴">{[['journal','캘린더'],['recommendations','파도 예보'],['account','마이페이지']].map(([key,label])=><button key={key} aria-current={page===key?'page':undefined} onClick={()=>setPage(key)}>{label}</button>)}</nav>
  <main className="journal-content"><small>테스트용 가상 자료 · 저장되지 않음</small>
  {page==='detail'?<SessionDetail session={session} onEdit={()=>setPage('edit')} onDelete={()=>{}} onReturn={onReturn}/>:
  page==='account'?<MyPage nickname="테스트 서퍼" onStatistics={()=>setPage('statistics')} onEquipment={()=>setPage('equipment')} onSettings={()=>setPage('preferences')} onLogout={()=>{}}/>:
@@ -56,7 +56,7 @@ function Fixture(){
  <RatingInput label="전체 만족도" value={rating} onChange={setRating}/>
  <ConditionsEditor data={{state,setState,ranges,start,end,timezone:'Asia/Seoul',ctx,retry(){}}}/>
  <label>메모<textarea value={notes} onChange={e=>setNotes(e.target.value)} rows={5}/></label></fieldset><div className="actions"><button type="button" onClick={()=>setPage('detail')}>취소</button><button className="save">저장</button></div></form></section>:
- <section><div className="toolbar"><h2>서핑 저널</h2><div className="segments" aria-label="보기"><button aria-pressed={view==='calendar'} onClick={()=>setView('calendar')}>캘린더</button><button aria-pressed={view==='list'} onClick={()=>setView('list')}>목록</button></div></div>
+ <section><div className="toolbar"><h2>서핑 기록</h2><div className="segments" aria-label="보기"><button aria-pressed={view==='calendar'} onClick={()=>setView('calendar')}>캘린더</button><button aria-pressed={view==='list'} onClick={()=>setView('list')}>목록</button></div></div>
  <label className="spot-filter">스팟<select value={filter} onChange={e=>setFilter(e.target.value)}><option value="">전체 스팟</option><option value="test">테스트 해변</option></select></label>
  {view==='calendar'?<><div className="toolbar month-nav"><button aria-label="이전 달" onClick={()=>move(-1)}><Icon name="left"/></button><h3>{month.replace('-','년 ')}월</h3><button aria-label="다음 달" onClick={()=>move(1)}><Icon name="right"/></button></div>
  <CalendarView month={month} sessions={sessions} date={date} today="2026-12-07" onDateChange={setDate}/>

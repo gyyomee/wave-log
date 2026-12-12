@@ -17,3 +17,7 @@ export function upcomingSlots(hourly,timezone,now) {
     return days.has(local.date) && local.time.endsWith(':00') && Number(local.time.slice(0,2))%3===0 ? [{...row,...local}] : []
   }).sort((a,b)=>Date.parse(a.sampled_at)-Date.parse(b.sampled_at))
 }
+export function forecastClock(row,rows) {
+  return rows.some(other=>other.sampled_at!==row.sampled_at && other.time===row.time)
+    ? row.time+' ('+row.sampled_at.slice(11,16)+' UTC)' : row.time
+}

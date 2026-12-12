@@ -35,7 +35,7 @@ test('forecast retrieval uses two official free endpoints, seven days, timezone 
   for(const url of urls) {assert.equal(url.searchParams.get('forecast_days'),'7');assert.equal(url.searchParams.get('timezone'),'auto');assert.equal(url.searchParams.get('timeformat'),'unixtime');assert.ok(!url.searchParams.has('apikey'))}
   assert.equal(urls[1].searchParams.get('wind_speed_unit'),'kn')
   assert.equal(result.timezone,'Asia/Seoul')
-  close(result.hourly[0].wind_speed,fromKnots(10))
+  assert.equal(result.hourly[0].wind_speed_kn,10)
   assert.equal(result.sources.weather.raw.hourly.wind_speed_10m[0],10)
   assert.equal(result.hourly[0].water_temperature,17)
   assert.equal(result.fetchedAt,new Date(now).toISOString())
@@ -57,12 +57,42 @@ test('missing fields and zero remain distinct; raw hourly sources are never chan
   assert.equal(parsed.hourly[0].wave_height,0);assert.equal(parsed.hourly[0].wave_period,null);assert.equal(parsed.hourly[0].water_temperature,null)
   assert.equal(JSON.stringify(b),before)
 })
+test('optional missing, invalid and zero fields remain distinguishable without losing core forecasts',()=>{
+  const b=body('marine')
+  b.hourly.swell_wave_height=[-1];b.hourly_units.swell_wave_height='m'
+  b.hourly.secondary_swell_wave_period=[7,8];b.hourly_units.secondary_swell_wave_period='s'
+  b.hourly.wind_wave_height=[0];b.hourly_units.wind_wave_height='m'
+  b.hourly.swell_wave_period=[null];delete b.hourly.secondary_swell_wave_height
+  const {hourly:[row],raw}=parseForecast(b,'marine',now)
+  assert.equal(raw.hourly.swell_wave_height[0],-1)
+  assert.equal(row.wave_height,1);assert.equal(row.wind_wave_height,0)
+  assert.equal(row.swell_height,null);assert.equal(row.swell_period,null)
+  assert.equal(row.fieldStatus.swell_height,'invalid');assert.equal(row.fieldStatus.secondary_swell_period,'invalid')
+  assert.equal(row.fieldStatus.swell_period,'missing');assert.equal(row.fieldStatus.secondary_swell_height,'unavailable')
+})
+test('forecast joins real instants on fractional timezones and does not copy distant offshore values inland',async()=>{
+  const hour=now/1000+1800
+  const fetchFractional=async url=>{
+    const marine=url.includes('marine-api')
+    return response(body(marine?'marine':'weather',{timezone:'Australia/Adelaide',times:marine?[hour,hour+3600]:[hour+3600,hour+7200]}))
+  }
+  const {hourly}=await requestForecast({...spot,timezone:'Australia/Adelaide'},{now,fetcher:fetchFractional})
+  assert.equal(hourly.length,3)
+  assert.equal(hourly[0].wind_speed_kn,undefined);assert.equal(hourly[1].wind_speed_kn,10)
+  assert.equal(hourly[1].wave_height,1);assert.equal(hourly[2].wave_height,undefined)
+  const far=await requestForecast(spot,{now,fetcher:async url=>url.includes('marine-api')?
+    response({...body('marine'),latitude:33,longitude:126}):fetcher(url)})
+  assert.ok(far.marineGridKm>25);assert.ok(far.sources.marine.raw)
+  assert.equal(far.hourly[0].wave_height,undefined)
+  assert.equal(far.hourly[0].wind_speed_kn,10)
+  assert.match(far.errors.join(' '),/격자가 너무 멉니다/)
+})
 test('partial endpoint failure does not fabricate waves or use mismatched timezones',async()=>{
   const result=await requestForecast(spot,{now,fetcher:async url=>url.includes('marine-api') ? {ok:false,status:503} : fetcher(url)})
   assert.equal(result.hourly[0].wave_height,undefined);assert.equal(result.errors.length,1)
   assert.equal(scoreForecast(result.hourly[0],{mode:'insufficient'}).status,'unavailable')
   const mismatched=await requestForecast(spot,{now,fetcher:async url=>response(body(url.includes('marine-api') ? 'marine' : 'weather',{timezone:url.includes('marine-api') ? 'Asia/Seoul' : 'Pacific/Honolulu'}))})
-  assert.equal(mismatched.hourly[0].wind_speed,undefined);assert.equal(mismatched.errors.length,1)
+  assert.equal(mismatched.hourly[0].wind_speed_kn,undefined);assert.equal(mismatched.errors.length,1)
 })
 test('seven local calendar dates handle midnight, year boundary and distinct spot timezones',()=>{
   assert.deepEqual(forecastDays(Date.parse('2026-12-31T15:00:00Z'),'Asia/Seoul'),['2027-01-01','2027-01-02','2027-01-03','2027-01-04','2027-01-05','2027-01-06','2027-01-07'])
@@ -80,11 +110,12 @@ test('DST and fractional-offset locations use IANA local clocks without interpol
   const fractional=[{sampled_at:'2026-11-22T03:00:00Z'},{sampled_at:'2026-11-22T03:30:00Z'}]
   assert.equal(upcomingSlots(fractional,'Asia/Kolkata',now).length,1)
 })
-test('locations only include own journal spots, deduplicate name/coordinates, preserve missing locations',()=>{
+test('locations only include owner journal spots, retain distinct IDs and preserve missing locations',()=>{
   const twin={...spot,id:'s2',name:' test  beach '},missing={...spot,id:'m',latitude:null},other={...spot,id:'o',user_id:'other'},unused={...spot,id:'unused'}
   const own=[session('1'),session('2',{spot_id:'s2',spot:twin}),session('3',{spot_id:'m',spot:missing}),session('4',{user_id:'other',spot_id:'o',spot:other})]
   const locations=journalLocations(own,[spot,twin,missing,other,unused],'u')
-  assert.equal(locations.length,2);assert.equal(locations.find(l=>l.available).spotIds.length,2)
+  assert.equal(locations.length,3);assert.equal(locations.find(l=>l.available).spotIds.length,1)
+  assert.equal(new Set(locations.map(l=>l.label)).size,3)
   assert.equal(locations.find(l=>!l.available).id,'m')
   assert.deepEqual(journalLocations(own,[spot],''),[])
 })
@@ -167,6 +198,23 @@ test('cache never shares accounts and failures have a brief cooldown before retr
   fail=false;await client.load(spot,{force:true});assert.equal(calls,4)
   const second=createForecastClient('other',{clock:()=>time,fetcher:async url=>{calls++;return fetcher(url)}})
   await second.load({...spot,user_id:'other'});assert.equal(calls,6)
+})
+test('transient forecasts need an account, share pending work only in that client, and retry partials before the complete TTL',async()=>{
+  let time=now,calls=0,partial=true
+  const fetchWithFailure=async url=>{
+    calls++
+    return partial && url.includes('marine-api')?{ok:false,status:503}:fetcher(url)
+  }
+  const point={latitude:spot.latitude,longitude:spot.longitude}
+  const client=createForecastClient('u',{clock:()=>time,fetcher:fetchWithFailure})
+  await assert.rejects(createForecastClient(null,{fetcher:fetchWithFailure}).loadTransient(point))
+  await assert.rejects(client.loadTransient({...point,user_id:'other'}))
+  const [a,b]=await Promise.all([client.loadTransient(point),client.load(spot)])
+  assert.equal(a,b);assert.equal(a.errors.length,1);assert.equal(calls,2)
+  time+=301000;partial=false
+  assert.equal((await client.loadTransient(point)).errors.length,0);assert.equal(calls,4)
+  client.clear()
+  await assert.rejects(client.loadTransient(point));assert.equal(calls,4)
 })
 test('cache refreshes a new local day and limits simultaneous location requests',async()=>{
   let time=Date.parse('2026-11-22T14:50:00Z'),active=0,max=0,calls=0

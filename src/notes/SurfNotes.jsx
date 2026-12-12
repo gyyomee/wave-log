@@ -1,5 +1,6 @@
 import {useEffect,useRef,useState} from 'react'
 import * as services from '../services/surfNotes'
+import NoteActions from './NoteActions'
 import {noteCategories,noteContent,noteError,sortNotes,visibleNotes} from './noteModel'
 import './notes.css'
 
@@ -7,27 +8,19 @@ const sections=[
   {category:'goal',description:'앞으로 이루고 싶은 서핑 목표를 기록해요.',placeholder:'예: 컷백 성공하기',inputLabel:'새 달성 목표',addLabel:'목표 추가',empty:'아직 등록한 목표가 없습니다.'},
   {category:'practice',description:'받은 피드백과 다음 서핑에서 신경 쓸 점을 기록해요.',placeholder:'예: 테이크오프 후 시선 먼저 돌리기',inputLabel:'새 연습 포인트',addLabel:'메모 추가',empty:'아직 작성한 메모가 없습니다.'},
 ]
-const dateLabel=value=>new Intl.DateTimeFormat('ko-KR',{year:'numeric',month:'long',day:'numeric'}).format(new Date(value))
 
 export function NoteList({rows,busy,edit,error,bindFocus=()=>()=>{},onEdit,onEditChange,onCancel,onSave,onComplete,onDelete}) {
   return <ul className="note-list" aria-busy={busy}>{rows.map(row=><li key={row.id} className={'surf-note'+(row.category==='goal'?' goal-note':'')+(row.is_completed?' completed':'')}>
+    <span className="note-status"><span className="sr-only">{row.is_completed?(row.category==='goal'?'달성됨':'완료됨'):'진행 중'}</span></span>
     {edit?.id===row.id ? <form onSubmit={onSave}>
-      <label>내용 수정<textarea ref={bindFocus('edit-'+row.id)} value={edit.content} rows={3} disabled={busy} onChange={e=>onEditChange(e.target.value)} aria-invalid={error?.target===row.id || undefined} aria-describedby={error?.target===row.id?'note-error-'+row.category:undefined}/></label>
+      <label>내용 수정<textarea id={'note-content-'+row.id} ref={bindFocus('edit-'+row.id)} value={edit.content} rows={3} disabled={busy} onChange={e=>onEditChange(e.target.value)} aria-invalid={error?.target===row.id || undefined} aria-describedby={error?.target===row.id?'note-error-'+row.category:undefined}/></label>
       <div className="actions"><button type="button" disabled={busy} onClick={onCancel}>취소</button><button className="save" disabled={busy}>{busy?'저장 중...':'수정 저장'}</button></div>
-    </form> : <>
-      <div className="note-body">
-        <p id={'note-content-'+row.id} className="note-content">{row.content}</p>
-      </div>
-    </>}
-      <div className="note-completion">
-        <span>{row.is_completed?(row.category==='goal'?'달성됨':'완료됨'):'진행 중'}</span>
-        <button type="button" disabled={busy} onClick={()=>onComplete(row)} aria-label={row.content+' — '+(row.is_completed?(row.category==='goal'?'다시 진행':'다시 연습'):(row.category==='goal'?'달성 완료':'연습 완료'))}>
-          {row.is_completed?(row.category==='goal'?'다시 진행':'다시 연습'):(row.category==='goal'?'달성 완료':'연습 완료')}
-        </button>
-      </div>
-      <div className="note-footer"><div className="note-meta"><time dateTime={row.created_at}>{dateLabel(row.created_at)}</time></div>
-        <div className="actions"><button ref={bindFocus('button-'+row.id)} type="button" disabled={busy||!!edit} onClick={()=>onEdit(row)}>수정</button><button type="button" className="danger" disabled={busy} onClick={()=>onDelete(row)}>삭제</button></div>
-      </div>
+    </form> : <p id={'note-content-'+row.id} className="note-content">{row.content}</p>}
+      <button className="note-completion" type="button" disabled={busy} onClick={()=>onComplete(row)}
+        aria-label={row.is_completed?(row.category==='goal'?'다시 진행':'다시 연습'):(row.category==='goal'?'달성 완료':'연습 완료')} aria-describedby={'note-content-'+row.id}>
+        {row.is_completed?(row.category==='goal'?'다시 진행':'다시 연습'):'완료'}
+      </button>
+      <NoteActions row={row} busy={busy} editing={!!edit} bindFocus={bindFocus} onEdit={onEdit} onDelete={onDelete}/>
   </li>)}</ul>
 }
 export default function SurfNotes({userId,api=services}) {
@@ -87,7 +80,7 @@ export default function SurfNotes({userId,api=services}) {
   function complete(row) {
     run(async()=>{
       const saved=await api.updateNote(userId,row.id,{is_completed:!row.is_completed})
-      if(alive.current){setRows(old=>old.map(n=>n.id===saved.id?saved:n));if(edit?.id!==row.id)setFocusKey('visibility-'+row.category)}
+      if(alive.current){setRows(old=>old.map(n=>n.id===saved.id?saved:n));setFocusKey(edit?.id===row.id?'edit-'+row.id:'visibility-'+row.category)}
     },row.category==='goal'
       ? (row.is_completed?'목표를 다시 진행합니다.':'목표를 완료했습니다.')
       : (row.is_completed?'메모를 다시 연습합니다.':'연습을 완료했습니다.'),row.category,row.id)
@@ -108,11 +101,13 @@ export default function SurfNotes({userId,api=services}) {
     {sections.map(({category,description,placeholder,inputLabel,addLabel,empty})=>{
       const all=sortNotes(rows,category),visible=visibleNotes(all,showCompleted[category],edit?.id),completed=all.filter(row=>row.is_completed).length,sectionError=error?.category===category?error:null
       return <section key={category} className="note-section" aria-labelledby={'note-heading-'+category}>
-        <h3 id={'note-heading-'+category}>{noteCategories[category]}</h3>
-        <p id={'note-description-'+category} className="note-description">{description}</p>
+        <div className="note-section-heading">
+          <h3 id={'note-heading-'+category}>{noteCategories[category]}</h3>
+          <button className="note-add" ref={bindFocus('add-'+category)} type="button" disabled={busy||loading||!!loadError} aria-label={addLabel} aria-expanded={creating[category]} aria-controls={creating[category]?'note-create-'+category:undefined}
+            onClick={()=>{setCreating(old=>({...old,[category]:true}));setFocusKey('new-'+category)}}>+ 추가</button>
+        </div>
+        <p id={'note-description-'+category} className="sr-only">{description}</p>
         <div className="note-section-controls">
-          <button ref={bindFocus('add-'+category)} type="button" disabled={busy||loading||!!loadError} aria-expanded={creating[category]} aria-controls={'note-create-'+category}
-            onClick={()=>{setCreating(old=>({...old,[category]:true}));setFocusKey('new-'+category)}}>+ {addLabel}</button>
           <label className="completed-visibility"><input ref={bindFocus('visibility-'+category)} type="checkbox" disabled={busy} checked={showCompleted[category]} onChange={e=>setShowCompleted(old=>({...old,[category]:e.target.checked}))} aria-label={noteCategories[category]+' 완료된 항목 보기'}/>완료된 항목 보기 ({completed})</label>
         </div>
         {creating[category] && <form id={'note-create-'+category} className="note-create" onSubmit={e=>create(e,category)} aria-busy={busy}>

@@ -8,8 +8,14 @@ import Statistics from '../../src/journal/Statistics'
 import '../../src/styles.css'
 import '../../src/journal/journal.css'
 
-const storageKey='wave-log-phase103-fixture'
-const read=()=>JSON.parse(sessionStorage.getItem(storageKey)||'[]')
+const compact=new URLSearchParams(location.search).has('compact')
+const storageKey=compact?'wave-log-compact-notes-fixture':'wave-log-phase103-fixture'
+const sampleNotes=compact?['goal','practice'].flatMap(category=>Array.from({length:14},(_,i)=>({
+ id:category+'-'+i,user_id:'fixture',category,is_completed:i>11,
+ content:i===4?'긴 메모 첫 줄\n두 번째 줄도 보존\n'+('공백없는긴내용'.repeat(10)):(category==='goal'?'컷백 목표 ':'시선 연습 ')+(i+1),
+ created_at:new Date(Date.UTC(2026,11,12,0,0,14-i)).toISOString(),
+}))):[]
+const read=()=>JSON.parse(sessionStorage.getItem(storageKey)||JSON.stringify(sampleNotes))
 const write=rows=>sessionStorage.setItem(storageKey,JSON.stringify(rows))
 let calls=0
 const api={
@@ -29,7 +35,7 @@ const spots=[{id:'test',name:longName,country_code:'ID',timezone:'Asia/Makassar'
 const sessions=Array.from({length:3},(_,i)=>({id:'s'+i,spot_id:'test',spot:spots[0],session_timezone:'Asia/Makassar',started_at:'2026-12-0'+(i+1)+'T00:00:00Z',ended_at:'2026-12-0'+(i+1)+'T02:30:00Z',board_name:'길고 공백없는보드이름'.repeat(14),overall_rating:4,wave_rating:i+3,crowd_level:2,conditions:{wind_speed:10,manual_fields:['wind_speed']}}))
 function Fixture(){
  const [page,setPage]=useState('account')
- return <div className="journal-shell"><JournalHeader/><nav className="journal-nav" aria-label="메인 메뉴">{[['journal','캘린더'],['recommendations','파도 추천'],['account','마이페이지']].map(([key,label])=><button key={key} onClick={()=>setPage(key)} aria-current={key==='account'&&['account','notes','statistics'].includes(page)?'page':undefined}>{label}</button>)}</nav><main className="journal-content"><p className="condition-note">격리된 가상 자료 · 운영 데이터와 연결되지 않음 · 노트 생성 요청 {calls}회</p>
+ return <div className="journal-shell"><JournalHeader/><nav className="journal-nav" aria-label="메인 메뉴">{[['journal','캘린더'],['recommendations','파도 예보'],['account','마이페이지']].map(([key,label])=><button key={key} onClick={()=>setPage(key)} aria-current={key==='account'&&['account','notes','statistics'].includes(page)?'page':undefined}>{label}</button>)}</nav><main className="journal-content"><p className="condition-note">격리된 가상 자료 · 운영 데이터와 연결되지 않음 · 노트 생성 요청 {calls}회</p>
  <div hidden={page!=='notes'}><SurfNotes userId="fixture" api={api}/></div>
  {page==='account'?<MyPage nickname="검증용 서퍼" onNotes={()=>setPage('notes')} onStatistics={()=>setPage('statistics')}/>:
  page==='statistics'?<Statistics sessions={sessions} spots={spots}/>:page==='notes'?null:<p>검증용 화면</p>}

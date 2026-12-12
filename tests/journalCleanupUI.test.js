@@ -11,7 +11,7 @@ import { journalSaver } from '../src/services/journalSave.js'
 test('top navigation keeps calendar/My Page and preserves creation and nested statistics access',()=>{
   const source=readFileSync(new URL('../src/journal/Journal.jsx',import.meta.url),'utf8')
   const nav=source.match(/<nav[\s\S]*?<\/nav>/)[0]
-  assert.match(nav,/\['journal','캘린더'\],\['recommendations','파도 추천'\],\['account','마이페이지'\]/)
+  assert.match(nav,/\['journal','캘린더'\],\['recommendations','파도 예보'\],\['account','마이페이지'\]/)
   assert.doesNotMatch(nav,/\['statistics','통계'\]/)
   assert.match(source,/onStatistics={\(\)=>navigate\('statistics'\)}/)
   assert.match(source,/onSettings={\(\)=>navigate\('preferences'\)}/)

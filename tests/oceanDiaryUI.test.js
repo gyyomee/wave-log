@@ -11,10 +11,13 @@ test('ocean header is brand-only and licensed assets stay local',async()=>{
     const {default:Header}=await server.ssrLoadModule('/src/components/JournalHeader.jsx')
     const html=renderToStaticMarkup(React.createElement(Header))
     assert.equal(html,'<header class="journal-header"><h1>Wave Log</h1></header>')
-    assert.ok(statSync('src/assets/fonts/gamja-flower-headings.woff2').size<20000)
+    assert.ok(statSync('src/assets/fonts/gamja-flower-headings.woff2').size<22000)
     assert.match(readFileSync('public/licenses/gamja-flower-OFL.txt','utf8'),/SIL OPEN FONT LICENSE/)
     assert.match(readFileSync('public/licenses/lucide-LICENSE.txt','utf8'),/ISC License/)
     assert.match(readFileSync('src/styles.css','utf8'),/font-display: swap/)
+    assert.match(readFileSync('src/journal/journal.css','utf8'),/\.journal-content h3 \{ font-family: var\(--font-diary\)/)
+    assert.doesNotMatch(readFileSync('src/preferences/waveRange.css','utf8'),/h3/)
+    assert.match(readFileSync('src/assets/fonts/README.md','utf8'),/호시간대확인이필요한/)
   } finally {await server.close()}
 })
 

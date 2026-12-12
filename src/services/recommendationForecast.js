@@ -1,42 +1,56 @@
 import { coordinates } from './marineApi.js'
-import { parseConditions, fetchConditionJson } from './conditionApi.js'
-import { conditionFields } from '../journal/conditionModel.js'
-import { localParts, forecastDays } from '../recommendations/time.js'
-import { spotTimezone, sameTimezone } from '../lib/timezones.js'
+import { fetchConditionJson } from './conditionApi.js'
+import { forecastDays } from '../recommendations/time.js'
+import { spotTimezone, sameTimezone, validTimezone } from '../lib/timezones.js'
 
 export const forecastMappings={
-  marine:{wave_height:'wave_height',wave_period:'wave_period',swell_wave_direction:'swell_direction',sea_surface_temperature:'water_temperature'},
-  weather:{wind_speed_10m:'wind_speed',wind_direction_10m:'wind_direction',temperature_2m:'air_temperature'},
+  marine:{wave_height:'wave_height',wave_period:'wave_period',swell_wave_direction:'swell_direction',sea_surface_temperature:'water_temperature',
+    swell_wave_height:'swell_height',swell_wave_period:'swell_period',wind_wave_height:'wind_wave_height',
+    secondary_swell_wave_height:'secondary_swell_height',secondary_swell_wave_period:'secondary_swell_period',secondary_swell_wave_direction:'secondary_swell_direction'},
+  weather:{wind_speed_10m:'wind_speed_kn',wind_direction_10m:'wind_direction',temperature_2m:'air_temperature',wind_gusts_10m:'wind_gust_kn'},
 }
+const coreFields={marine:['wave_height','wave_period'],weather:['wind_speed_kn']}
+const unitFor=field=>field.endsWith('_kn')?'kn':field.endsWith('height')?'m':field.endsWith('period')?'s':field.endsWith('direction')?'°':'°C'
+const rangeFor=field=>field.endsWith('_kn')?[0,300]:field.endsWith('height')?[0,40]:field.endsWith('period')?[0,60]:field.endsWith('direction')?[0,360]:[-100,65]
 export function parseForecast(body,kind,now) {
   const mapping=forecastMappings[kind],times=body?.hourly?.time
   if(!mapping || !Array.isArray(times) || !times.length || times.length>250 || body.hourly_units?.time!=='unixtime') throw new Error('예보 시각을 확인할 수 없습니다.')
-  try {localParts(now,body.timezone)} catch {throw new Error('스팟의 현지 시간대를 확인할 수 없습니다.')}
-  if(typeof body.timezone!=='string' || !body.timezone) throw new Error('스팟의 현지 시간대가 없습니다.')
+  if(!validTimezone(body.timezone)) throw new Error('스팟의 현지 시간대를 확인할 수 없습니다.')
   let previous=-Infinity
   for(const seconds of times) {
     const time=seconds*1000
     if(!Number.isSafeInteger(seconds) || seconds%60!==0 || time<now-2*86400000 || time>now+9*86400000 || time<=previous || (previous!==-Infinity && (time-previous)%3600000!==0)) throw new Error('예보 시각이 올바르지 않습니다.')
     previous=time
   }
-  for(const [api,field] of Object.entries(mapping)) {
-    const values=body.hourly[api]
-    if(values==null) continue
-    if(!Array.isArray(values) || values.length!==times.length) throw new Error('예보 항목의 시간 수가 맞지 않습니다.')
-    if(values.some(v=>v!=null && (typeof v!=='number' || !Number.isFinite(v)))) throw new Error('예보 값의 형식이 올바르지 않습니다.')
-    if(values.some(v=>v!=null)) {
-      const unit=body.hourly_units?.[api],expected=field==='wind_speed' ? 'kn' : conditionFields[field].unit
-      if(unit!==expected) throw new Error('예보 단위를 확인할 수 없습니다.')
+  const fields=Object.entries(mapping).map(([api,field])=>{
+    const values=body.hourly[api],required=coreFields[kind].includes(field)
+    const malformed=values!=null && (!Array.isArray(values) || values.length!==times.length)
+    const wrongUnit=!malformed && values?.some(v=>v!=null) && body.hourly_units?.[api]!==unitFor(field)
+    if(required && malformed)throw new Error('예보 항목의 시간 수가 맞지 않습니다.')
+    if(required && wrongUnit)throw new Error('예보 단위를 확인할 수 없습니다.')
+    if(required && values?.some(v=>v!=null && (typeof v!=='number'||!Number.isFinite(v))))throw new Error('예보 값의 형식이 올바르지 않습니다.')
+    return {field,values,state:malformed||wrongUnit?'invalid':values==null?'unavailable':null,range:rangeFor(field)}
+  })
+  const hourly=times.map((time,i)=>{
+    const row={sampled_at:new Date(time*1000).toISOString(),fieldStatus:{}}
+    for(const {field,values,state,range:[min,max]} of fields){
+      const value=values?.[i]
+      const status=state || (value==null?'missing':Number.isFinite(value)&&value>=min&&value<=max?'available':'invalid')
+      row[field]=status==='available'?value:null
+      row.fieldStatus[field]=status
     }
-  }
-  // Shared parser normalizes knots to canonical m/s. Keep the raw response unchanged.
-  const parsed=parseConditions(body,mapping),byTime=new Map(parsed.map(r=>[r.sampled_at,r]))
-  const hourly=times.map(t=>{
-    const sampled_at=new Date(t*1000).toISOString()
-    return {sampled_at,...Object.fromEntries(Object.values(mapping).map(field=>[field,null])),...byTime.get(sampled_at)}
+    return row
   })
   return {timezone:body.timezone,hourly,raw:body}
 }
+export function gridDistance(point,grid) {
+  if(!Number.isFinite(grid?.latitude)||!Number.isFinite(grid?.longitude))return null
+  const rad=Math.PI/180
+  const a=Math.sin((grid.latitude-point.latitude)*rad/2)**2+
+    Math.cos(point.latitude*rad)*Math.cos(grid.latitude*rad)*Math.sin((grid.longitude-point.longitude)*rad/2)**2
+  return 6371*2*Math.asin(Math.sqrt(Math.max(0,Math.min(1,a))))
+}
+export const maxMarineGridKm=25
 export async function requestForecast(spot,{fetcher=fetch,now=Date.now(),signal}={}) {
   const point=coordinates(spot),errors=[],sources={}
   const responses=await Promise.allSettled(Object.keys(forecastMappings).map(async kind=>{
@@ -51,9 +65,28 @@ export async function requestForecast(spot,{fetcher=fetch,now=Date.now(),signal}
   if(!timezone) throw new Error(errors.join(' '))
   if(spotTimezone(spot) && !sameTimezone(timezone,spotTimezone(spot)))throw new Error('예보의 시간대가 저장된 스팟과 다릅니다. 위치 정보를 확인해 주세요.')
   if(sources.weather && !sameTimezone(sources.weather.timezone,timezone)) {delete sources.weather;errors.push('날씨 예보의 현지 시간대가 일치하지 않습니다.')}
+  const marineGridKm=gridDistance(point,sources.marine?.raw)
+  const distantMarine=marineGridKm!=null && marineGridKm>maxMarineGridKm
+  if(distantMarine)errors.push('선택한 위치에서 해양 모델 격자가 너무 멉니다. 지도에서 해안 위치를 선택해 주세요.')
+  for(const [kind,source] of Object.entries(sources)) {
+    if(kind==='marine' && distantMarine)continue
+    if(!source.hourly.some(row=>coreFields[kind].every(field=>row[field]!=null))) {
+      errors.push((kind==='marine'?'파도':'바람')+' 예보가 제공되지 않는 위치 또는 기간입니다.')
+    }
+  }
   const rows=new Map()
-  for(const source of Object.values(sources)) for(const row of source.hourly) rows.set(row.sampled_at,{...rows.get(row.sampled_at),...row})
-  return {timezone,hourly:[...rows.values()].sort((a,b)=>a.sampled_at.localeCompare(b.sampled_at)),sources,errors,fetchedAt:new Date(now).toISOString()}
+  for(const [kind,source] of Object.entries(sources)) {
+    if(kind==='marine' && distantMarine)continue
+    for(const row of source.hourly) {
+      const previous=rows.get(row.sampled_at)
+      rows.set(row.sampled_at,{...previous,...row,fieldStatus:{...previous?.fieldStatus,...row.fieldStatus}})
+    }
+  }
+  const hourly=[...rows.values()].sort((a,b)=>a.sampled_at.localeCompare(b.sampled_at))
+  if(!errors.length && !hourly.some(row=>row.wave_height!=null && row.wave_period!=null && row.wind_speed_kn!=null)) {
+    errors.push('파도와 바람 예보가 같은 시각에 제공되지 않아 함께 평가할 수 없습니다.')
+  }
+  return {timezone,point,marineGridKm,hourly,sources,errors,fetchedAt:new Date(now).toISOString()}
 }
 
 // One client belongs to one mounted authenticated account. No personal data is cached.
@@ -68,10 +101,10 @@ export function createForecastClient(userId,{fetcher=fetch,clock=Date.now,ttl=36
     }
   }
   function schedule(run) {return new Promise((resolve,reject)=>{queue.push({run,resolve,reject});pump()})}
-  function load(spot,{force=false}={}) {
-    if(closed || !userId || spot.user_id!==userId) return Promise.reject(new Error('본인의 스팟만 조회할 수 있습니다.'))
+  function loadLocation(spot,force) {
+    if(closed || !userId) return Promise.reject(new Error('로그인 상태를 확인해 주세요.'))
     let point
-    try {point=coordinates(spot)} catch {return Promise.reject(new Error('저장된 위치가 없어 예보를 불러올 수 없습니다.'))}
+    try {point=coordinates(spot)} catch {return Promise.reject(new Error('올바른 위치를 선택해 주세요.'))}
     const key=JSON.stringify([point,spotTimezone(spot)]),now=clock(),hit=cache.get(key)
     if(hit?.pending) return hit.pending
     const sameDay=hit?.data && forecastDays(now,hit.data.timezone)[0]===forecastDays(hit.started,hit.data.timezone)[0]
@@ -79,11 +112,19 @@ export function createForecastClient(userId,{fetcher=fetch,clock=Date.now,ttl=36
     const entry={started:now}
     entry.pending=schedule(()=>requestForecast(spot,{fetcher,signal:controller.signal,now:clock()})).then(data=>{entry.data=data;entry.started=clock();return data},error=>{entry.error=error;throw error}).finally(()=>{
       delete entry.pending
-      if(cache.size>50) for(const [k,v] of cache) {if(k!==key && !v.pending && clock()-v.started>=ttl){cache.delete(k)}}
+      if(cache.size>50) for(const [k,v] of cache) {if(cache.size<=50)break;if(k!==key && !v.pending)cache.delete(k)}
     })
     cache.set(key,entry)
     return entry.pending
   }
+  function load(spot,{force=false}={}) {
+    if(!userId || spot?.user_id!==userId)return Promise.reject(new Error('본인의 스팟만 조회할 수 있습니다.'))
+    return loadLocation(spot,force)
+  }
+  function loadTransient(spot,{force=false}={}) {
+    if(spot?.user_id!=null)return Promise.reject(new Error('검색 또는 지도에서 위치를 선택해 주세요.'))
+    return loadLocation(spot,force)
+  }
   function clear() {closed=true;controller.abort();cache.clear();for(const item of queue.splice(0)) item.reject(new Error('예보 조회가 종료되었습니다.'))}
-  return {load,clear}
+  return {load,loadTransient,clear}
 }

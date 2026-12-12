@@ -24,13 +24,14 @@ test("notebook hides composers by default and keeps goal/practice order and inde
       "앞으로 이루고 싶은 서핑 목표를 기록해요.",
       "연습 포인트",
       "받은 피드백과 다음 서핑에서 신경 쓸 점을 기록해요.",
-      "+ 메모 추가",
-      "+ 목표 추가",
+      'aria-label="메모 추가"',
+      'aria-label="목표 추가"',
     ])
       assert.ok(html.includes(text), text);
     assert.equal((html.match(/<textarea/g) || []).length, 0);
     assert.equal((html.match(/<form/g) || []).length, 0);
     assert.equal((html.match(/aria-expanded="false"/g) || []).length, 2);
+    assert.equal((html.match(/>\+ 추가<\/button>/g) || []).length, 2);
     assert.doesNotMatch(
       html,
       /<select|draggable|분류|나의 목표|연습 노트|다음에 기억할 것|이루고 싶은 것|기억할 메모/,
@@ -52,7 +53,7 @@ test("notebook hides composers by default and keeps goal/practice order and inde
     await server.close();
   }
 });
-test("practice cards retain exact multiline text/date and CRUD actions without a checkbox", async () => {
+test("compact practice rows retain multiline text and expose completion plus a closed actions menu", async () => {
   const server = await createServer({
     server: { middlewareMode: true, watch: null, hmr: false, ws: false },
     appType: "custom",
@@ -71,11 +72,13 @@ test("practice cards retain exact multiline text/date and CRUD actions without a
       React.createElement(NoteList, { rows: [row] }),
     );
     assert.match(html, /첫 줄\n\n둘째 줄 &lt;script&gt;/);
-    assert.match(html, /datetime="2026-12-10T00:00:00Z"/i);
-    assert.match(html, />수정<\/button>/);
-    assert.match(html, />삭제<\/button>/);
+    assert.match(html, /aria-label="노트 더보기"/);
+    assert.match(html, /aria-haspopup="menu"/);
+    assert.match(html, /aria-expanded="false"/);
+    assert.doesNotMatch(html, />수정<\/button>|>삭제<\/button>|note-footer/);
     assert.doesNotMatch(html, /type="checkbox"/);
-    assert.match(html, />연습 완료<\/button>/);
+    assert.match(html, /aria-label="연습 완료"/);
+    assert.match(html, />완료<\/button>/);
     const edit = renderToStaticMarkup(
       React.createElement(NoteList, {
         rows: [row],
@@ -86,7 +89,7 @@ test("practice cards retain exact multiline text/date and CRUD actions without a
     assert.match(edit, /<textarea[^>]*disabled/);
     assert.match(edit, /저장 중/);
     assert.match(edit, /취소/);
-    assert.match(edit, />연습 완료<\/button>/);
+    assert.match(edit, /aria-label="연습 완료"/);
     assert.equal(JSON.stringify(row), before);
   } finally {
     await server.close();
@@ -187,7 +190,7 @@ test("goal checklist retains completed goals, accessible descriptions and active
     assert.match(html, /달성 완료/);
     assert.match(html, /다시 진행/);
     assert.match(html, /달성됨/);
-    assert.match(html, /aria-label="진행하는 목표 — 달성 완료"/);
+    assert.match(html, /aria-label="달성 완료" aria-describedby="note-content-active"/);
     assert.match(html, /goal-note completed/);
     assert.ok(html.indexOf("진행하는 목표") < html.indexOf("완료한 목표"));
     let selected;
@@ -198,10 +201,34 @@ test("goal checklist retains completed goals, accessible descriptions and active
       },
     });
     const item = tree.props.children[0],
-      completion = item.props.children[1];
-    completion.props.children[1].props.onClick();
+      completion = item.props.children[2];
+    completion.props.onClick();
     assert.equal(selected.id, "active");
   } finally {
     await server.close();
   }
+});
+test("many compact rows retain full text and completion state with no visible edit/delete controls by default", async () => {
+  const server = await createServer({server:{middlewareMode:true,watch:null,hmr:false,ws:false},appType:"custom"});
+  try {
+    const {NoteList} = await server.ssrLoadModule("/src/notes/SurfNotes.jsx");
+    const rows = Array.from({length:100},(_,i)=>({
+      id:"n"+i,category:i%2?"practice":"goal",is_completed:i%3===0,
+      content:"노트 "+i+"\n"+"긴내용".repeat(30),created_at:"2026-12-12T00:00:00Z",
+    }));
+    const before=JSON.stringify(rows);
+    const html=renderToStaticMarkup(React.createElement(NoteList,{rows}));
+    assert.equal((html.match(/<li /g)||[]).length,100);
+    assert.equal((html.match(/aria-haspopup="menu"/g)||[]).length,100);
+    assert.doesNotMatch(html,/role="menuitem"|note-footer|<textarea/);
+    assert.equal((html.match(/class="note-completion"/g)||[]).length,100);
+    for(const row of rows)assert.ok(html.includes(row.content));
+    assert.equal(JSON.stringify(rows),before);
+    const css=readFileSync("src/notes/notes.css","utf8");
+    assert.match(css,/border-bottom: 1px solid var\(--border\)/);
+    assert.match(css,/white-space: pre-wrap/);
+    assert.match(css,/overflow-wrap: anywhere/);
+    assert.match(css,/min-height: 44px/);
+    assert.doesNotMatch(css,/line-clamp|text-overflow: ellipsis/);
+  } finally { await server.close(); }
 });

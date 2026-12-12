@@ -1,0 +1,4 @@
+.wave-range-control { font-family: var(--font-ui); }
+.wave-range-control label, .wave-range-control .actions { font-size: 14px; }
+.wave-range-control input { width: 100%; min-width: 0; }
+.wave-range-control .actions { flex-wrap: wrap; }

@@ -64,7 +64,7 @@ test('date navigation exposes exactly seven local days and changes selection wit
     assert.doesNotMatch(source,/<label>날짜<select/)
     assert.match(source,/<ForecastDates days={days} day={day} onChange={setDay}/)
     // Date selection filters already loaded samples; it must not join the fetching effect dependencies.
-    assert.match(source,/\[targets,client,loading,error,minute,refresh\]/)
+    assert.match(source,/\[client,target,refresh,userId\]/)
   } finally {await server.close()}
 })
 
