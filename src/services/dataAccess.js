@@ -50,3 +50,21 @@ export async function result(query) {
   if (error) throw error
   return data
 }
+
+export function mutationRow(row,expected={},key='id') {
+  if(!row || Array.isArray(row) || typeof row[key]!=='string' || !row[key] ||
+    Object.entries(expected).some(([field,value])=>row[field]!==value))
+    throw new DataAccessError('Mutation response could not be confirmed.','MUTATION_UNCONFIRMED')
+  return row
+}
+
+export function mutationMessage(error,action) {
+  const verb=action==='delete'?'삭제':'저장'
+  if(['PGRST202','42883','42P01','PGRST205'].includes(error?.code))return '데이터베이스 업데이트가 필요합니다. 관리자에게 문의해 주세요.'
+  if(['AUTH_CHANGED','UNAUTHENTICATED','42501'].includes(error?.code))return '로그인 상태와 접근 권한을 확인해 주세요.'
+  if(error?.code==='PWL02')return '현재 계정에서 이 기록을 확인할 수 없습니다. 목록을 다시 불러와 주세요.'
+  if(error?.code==='PWL01')return '이 저장 요청을 다시 확인할 수 없습니다. 기록 목록을 확인해 주세요.'
+  if(['DATA_ERROR','MUTATION_UNCONFIRMED'].includes(error?.code) || !error?.code)
+    return verb+' 결과를 확인하지 못했습니다. 다시 시도해 주세요.'
+  return verb+'하지 못했습니다. 입력 내용이나 연결을 확인한 뒤 다시 시도해 주세요.'
+}

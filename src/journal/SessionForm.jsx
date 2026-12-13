@@ -1,51 +1,54 @@
-import { useRef, useState } from 'react'
-import { createSpot, updateSpot } from '../services/surfSpots'
-import { createSession, updateSession } from '../services/surfSessions'
+import { useEffect, useRef, useState } from 'react'
 import { ratings } from './dates'
 import { sessionParts, sessionTimezone, spotTimezone, sameTimezone } from '../lib/timezones'
 import { resolveTimezone } from '../services/locationTimezone'
 import {spotGuidance} from './spotGuidance'
 import SpotInput from './SpotInput'
 import RatingInput from './RatingInput'
-import { cleanName, resolveSpot, savePlace, ratingValue } from './suggestions'
+import { cleanName, ratingValue } from './suggestions'
 import { initialRatings, validLocation } from './conditionModel'
 import { useConditions } from './useConditions'
 import ConditionsEditor from './ConditionsEditor'
-import { saveConditions } from '../services/sessionConditions'
+import { conditionPayload } from '../services/sessionConditions'
 import TimeInput from './TimeInput'
-import {validateTidesForSave} from '../services/validateTides'
-import { serializeTides } from './tides'
-import { serializeIntervals } from './intervals'
-import { journalSaver } from '../services/journalSave'
+import {journalWriteRejected,saveAtomicJournal,stageJournalSpot} from '../services/atomicJournal'
+import {mutationMessage} from '../services/dataAccess'
+import {readJournalDraft,keepJournalDraft,clearJournalDraft} from './journalDraft'
 import { useEquipment } from '../equipment/EquipmentContext'
 import EquipmentInput from '../equipment/EquipmentInput'
 import { journalEquipmentName } from '../equipment/equipmentModel'
 import { equipmentName } from '../services/equipment'
 import { sessionTimes } from './sessionTimes'
 
-export default function SessionForm({ session, spots, onSpot, onSaved, onCancel, initialDate }) {
+export default function SessionForm({ userId,session, spots, onSaved, onCancel, initialDate, persist=saveAtomicJournal, conditionApi,spotSearch }) {
+  const [initial]=useState(()=>{
+    if(!userId)return {}
+    try {return {pending:readJournalDraft(userId,session?.id)}}catch{return {blocked:true}}
+  })
+  const [pending,setPending]=useState(initial.pending??null)
+  const resumed=initial.pending?.draft
   const historical=session ? {...session,spot:session.spot || spots.find(s=>s.id===session.spot_id)} : null
   const start = session ? sessionParts(historical) : { date: initialDate, time: '09:00' }
   const end = session ? sessionParts(historical,true) : { date: initialDate, time: '10:00' }
-  const [form, setForm] = useState({ spot_id: session?.spot_id || '', date: start.date, start: start.time, end: end.time, board_name: session?.board_name || '', notes: session?.notes || '', ...initialRatings(session, Object.keys(ratings)) })
-  const [name, setName] = useState(session?.spot?.name || spots.find(s => s.id === session?.spot_id)?.name || '')
+  const [form, setForm] = useState(resumed?.form??{ spot_id: session?.spot_id || '', date: start.date, start: start.time, end: end.time, board_name: session?.board_name || '', notes: session?.notes || '', ...initialRatings(session, Object.keys(ratings)) })
+  const [name, setName] = useState(resumed?.name??(session?.spot?.name || spots.find(s => s.id === session?.spot_id)?.name || ''))
   const [busy, setBusy] = useState(false)
-  const [place, setPlace] = useState(null)
-  const [searchMode,setSearchMode]=useState('kakao')
+  const [place, setPlace] = useState(resumed?.place??null)
+  const [searchMode,setSearchMode]=useState(resumed?.searchMode??'kakao')
   const [locating,setLocating]=useState(false)
   const selectionTicket=useRef(0)
-  const [error, setError] = useState('')
-  const saver = useRef(null)
+  const [error, setError] = useState(initial.blocked?'이 브라우저에서 저장을 복구할 수 없습니다. 사이트 저장소를 확인해 주세요.':'')
+  const alive=useRef(true)
+  useEffect(()=>{alive.current=true;return()=>{alive.current=false}},[])
   const saving = useRef(false)
   const equipment=useEquipment()
-  if (!saver.current) saver.current=journalSaver(session?.id,createSession,updateSession,saveConditions,equipment.register)
   const selectedSpot = place || spots.find(s => s.id === form.spot_id) || (form.spot_id===historical?.spot_id ? historical.spot : null)
   const timezone=session ? sessionTimezone(historical) : spotTimezone(selectedSpot) || (!form.spot_id && searchMode==='kakao' ? 'Asia/Seoul' : null)
   const locationGuidance=spotGuidance({spot:selectedSpot,name,mode:searchMode,locating})
   const times=sessionTimes(form.date,form.start,form.end,historical,timezone)
   const startedAt = times.started_at
   const endedAt = times.ended_at
-  const conditions = useConditions(session, selectedSpot, startedAt, endedAt,timezone)
+  const conditions = useConditions(session, selectedSpot, startedAt, endedAt,timezone,resumed?.environment,conditionApi)
   const change = e => setForm(f => ({ ...f, [e.target.name]: e.target.value }))
   async function chooseLocation(spot) {
     const ticket=++selectionTicket.current
@@ -61,9 +64,29 @@ export default function SessionForm({ session, spots, onSpot, onSaved, onCancel,
     }catch(e){if(ticket===selectionTicket.current)setError(e.message);throw e}
     finally{if(ticket===selectionTicket.current)setLocating(false)}
   }
+  async function send(request) {
+    let saved
+    try {saved=await persist(userId,request.args)}
+    catch(e){
+      if(journalWriteRejected(e)){
+        try {clearJournalDraft(userId,session?.id,request.args.p_request_id);setPending(null)}catch{/* Keep the recovery request if storage fails. */}
+        setError(mutationMessage(e,'save'))
+      }else setError('저장 결과를 확인하지 못했습니다. 같은 저장 요청을 다시 확인해 주세요.')
+      return
+    }
+    try {clearJournalDraft(userId,session?.id,request.args.p_request_id)}catch{/* A retained request can safely be replayed. */}
+    equipment.syncJournalEquipment?.(saved.equipment,saved.replayed)
+    onSaved(saved.session,{navigate:alive.current})
+  }
   async function save(e) {
     e.preventDefault()
-    if(saving.current || locating || !conditions.ready || conditions.loading) return
+    if(saving.current || initial.blocked) return
+    if(pending){
+      saving.current=true;setBusy(true);setError('')
+      try {await send(pending)}finally{saving.current=false;setBusy(false)}
+      return
+    }
+    if(locating || !conditions.ready || conditions.loading) return
     setError('')
     if(!timezone)return setError('스팟의 시간대를 먼저 확인해 주세요.')
     const {started_at,ended_at}=times
@@ -75,30 +98,33 @@ export default function SessionForm({ session, spots, onSpot, onSaved, onCancel,
     try {
       if(!form.spot_id && !place) {
         const exact=spots.filter(s=>cleanName(s.name).toLowerCase()===cleanName(name).toLowerCase())
-        if(exact.some(s=>!sameTimezone(spotTimezone(s),timezone)))throw new Error('기존 스팟을 목록에서 선택해 현지 시간대를 확인해 주세요.')
+        if(exact.some(s=>!sameTimezone(spotTimezone(s),timezone)))return setError('기존 스팟을 목록에서 선택해 현지 시간대를 확인해 주세요.')
       }
       const board=journalEquipmentName(form.board_name,session?.board_name,equipment.items,'surfboard')
       const wetsuit=journalEquipmentName(conditions.state.wetsuit,conditions.originalWetsuit,equipment.items,'wetsuit')
       const registration={board:session && board===session.board_name ? null : board,wetsuit:session && wetsuit===conditions.originalWetsuit ? null : wetsuit}
       for(const name of Object.values(registration)) if(name) equipmentName(name)
-      if((registration.board || registration.wetsuit) && (equipment.loading || equipment.error)) throw new Error('장비 목록을 먼저 불러와 주세요.')
-      await validateTidesForSave(serializeTides(conditions.state.tide_events,timezone))
-      serializeIntervals(conditions.state.condition_intervals)
-      const { spot } = place ? await savePlace(spots, form.spot_id, place, createSpot, updateSpot) : await resolveSpot(spots, form.spot_id, name,values=>createSpot({...values,...(searchMode==='kakao'?{country:'KR',country_code:'KR',timezone:'Asia/Seoul'}:{timezone})}))
-      const spot_id = spot.id
-      onSpot(spot)
-      setPlace(null)
-      setForm(f => ({ ...f, spot_id }))
+      if((registration.board || registration.wetsuit) && (equipment.loading || equipment.error))return setError('장비 목록을 먼저 불러와 주세요.')
+      const {spotId:spot_id,change:spotChange}=await stageJournalSpot(spots,form.spot_id,name,place,
+        searchMode==='kakao'?{country:'KR',country_code:'KR',timezone:'Asia/Seoul'}:{timezone})
       const record = { spot_id, started_at, ended_at, session_timezone:timezone, board_name: board, notes: form.notes.trim() || null, ...Object.fromEntries(Object.keys(ratings).map(k => [k, ratingValue(form[k])])) }
-      const saved = await saver.current(record, { ...conditions.state, wetsuit, _timezone:timezone }, conditions.intent,registration)
-      onSaved(saved)
-    } catch (e) { setError('저장하지 못했습니다: ' + e.message) }
+      const requestId=crypto.randomUUID()
+      const request={args:{p_request_id:requestId,p_session_id:session?.id??requestId,p_create:!session,
+        p_session:record,p_conditions:conditionPayload({...conditions.state,wetsuit,_timezone:timezone},conditions.intent),
+        p_spot:spotChange,p_board:registration.board,p_wetsuit:registration.wetsuit},
+        draft:{form,name,place,searchMode,environment:{state:conditions.state,intent:conditions.intent,originalWetsuit:conditions.originalWetsuit}}}
+      try {keepJournalDraft(userId,session?.id,request)}catch{
+        setError('저장 요청을 보관할 수 없어 전송하지 않았습니다. 사이트 저장소를 확인해 주세요.');return
+      }
+      setPending(request)
+      await send(request)
+    } catch (e) { setError(e.code?mutationMessage(e,'save'):e.message) }
     finally { saving.current=false; setBusy(false) }
   }
   return <section><h2>{session ? '기록 수정' : '새 서핑 기록'}</h2>
     <form className="journal-form" onSubmit={save}>
-      <fieldset disabled={busy || !conditions.ready}>
-        <SpotInput spots={spots} value={name} selectedSpot={selectedSpot} onModeChange={setSearchMode} locationValid={validLocation(selectedSpot)} onChange={value => { selectionTicket.current++;setLocating(false);setName(value);setPlace(null);setForm(f=>({...f,spot_id:''})) }} onSelect={chooseLocation}/>
+      <fieldset disabled={busy || !!pending || !conditions.ready}>
+        <SpotInput spots={spots} value={name} selectedSpot={selectedSpot} search={spotSearch} onModeChange={setSearchMode} locationValid={validLocation(selectedSpot)} onChange={value => { selectionTicket.current++;setLocating(false);setName(value);setPlace(null);setForm(f=>({...f,spot_id:''})) }} onSelect={chooseLocation}/>
         {locating && <p role="status">현지 시간대 확인 중...</p>}
         {timezone ? <small>{selectedSpot?.country_name || selectedSpot?.country_code || selectedSpot?.country || ''} · {timezone} 현지 시각</small> : session ? <p role="alert">시간대 미확인: 기존 시각은 UTC 원본으로 표시합니다. 위치를 확인해 주세요.</p> : null}
         {place && <small>선택한 위치: {place.name} · {place.region}</small>}
@@ -119,7 +145,8 @@ export default function SessionForm({ session, spots, onSpot, onSaved, onCancel,
       </fieldset>
       {!conditions.ready && <p role="status">{conditions.loadError || '기존 환경값 확인 중...'}{conditions.loadError && <button type="button" onClick={conditions.reload}>다시 불러오기</button>}</p>}
       {error && <p role="alert" className="form-message error">{error}</p>}
-      <div className="actions"><button disabled={busy} type="button" onClick={onCancel}>취소</button><button className="save" disabled={busy || locating || !timezone || !conditions.ready || conditions.loading}>{busy ? '저장 중...' : '저장'}</button></div>
+      {pending&&!busy&&<p role="status">확인되지 않은 저장 요청이 있습니다. 같은 요청을 다시 확인할 수 있습니다.</p>}
+      <div className="actions"><button disabled={busy} type="button" onClick={onCancel}>{pending?'나가기':'취소'}</button><button className="save" disabled={busy || initial.blocked || (!pending && (locating || !timezone || !conditions.ready || conditions.loading))}>{busy ? '저장 중...' : pending?'저장 결과 확인':'저장'}</button></div>
     </form>
   </section>
 }

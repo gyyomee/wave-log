@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react'
 import { useEquipment } from './EquipmentContext'
 import { equipmentOptions } from './equipmentModel'
+import { mutationMessage } from '../services/dataAccess'
 
 function Group({type,title,equipment}) {
   const [name,setName]=useState(''),[editing,setEditing]=useState(null),[editName,setEditName]=useState(''),[busy,setBusy]=useState(false),[error,setError]=useState('')
@@ -9,7 +10,7 @@ function Group({type,title,equipment}) {
     if(pending.current) return
     pending.current=true;setBusy(true);setError('')
     try {await operation()}
-    catch(e) {setError(e.code==='23505' ? '같은 이름의 장비가 이미 등록되어 있습니다.' : e.message)}
+    catch(e) {setError(e.code==='23505' ? '같은 이름의 장비가 이미 등록되어 있습니다.' : e.code==='INVALID_INPUT'?e.message:mutationMessage(e,'save'))}
     finally {pending.current=false;setBusy(false)}
   }
   return <section className="equipment-group"><h3>{title}</h3>

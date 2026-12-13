@@ -10,7 +10,7 @@ import SessionDetail from './SessionDetail'
 import JournalHeader from '../components/JournalHeader'
 import Icon from '../components/Icon'
 import {useJournalScroll} from './useJournalScroll'
-import { getConditions } from '../services/sessionConditions'
+import { mutationMessage } from '../services/dataAccess'
 import { boardNames } from './suggestions'
 import JournalFilters, {SpotFilter,listJournalSessions} from './JournalFilters'
 import { recordedSpots, recordedSpotSelection } from './recordedSpots'
@@ -23,8 +23,9 @@ import { useJournalRoute } from './useJournalRoute'
 import { createForecastClient } from '../services/recommendationForecast'
 const SurfNotes=lazy(()=>import('../notes/SurfNotes'))
 const Recommendations=lazy(()=>import('../recommendations/Recommendations'))
+const journalData={listSpots,listSessions,deleteSession}
 
-export default function Journal() {
+export default function Journal({data=journalData}) {
   const { user, signOut, completeAccountDeletion } = useAuth()
   const [forecastClient,setForecastClient]=useState(null)
   useEffect(()=>{const client=createForecastClient(user.id);setForecastClient(client);return()=>client.clear()},[user.id])
@@ -49,6 +50,7 @@ export default function Journal() {
   const [error, setError] = useState('')
   const [loadError, setLoadError] = useState('')
   const removing=useRef(false)
+  const deletedSessions=useRef(new Set()),loadGeneration=useRef(0)
   const [busy, setBusy] = useState(false)
   const [revision, setRevision] = useState(0)
   useEffect(()=>{
@@ -58,32 +60,37 @@ export default function Journal() {
   useEffect(() => { try { localStorage.setItem('wave-log-view', view) } catch { /* Storage may be blocked. */ } }, [view])
   useEffect(() => {
     let active = true
+    const ticket=++loadGeneration.current
+    const current=()=>active && ticket===loadGeneration.current
     setLoading(true); setLoadError('')
     async function load() {
       try {
-        const foundSpots = await listSpots()
+        const foundSpots = await data.listSpots()
         const all = []
         for (let offset = 0; ; offset += 100) {
-          const batch = await listSessions({ limit: 100, offset, includeConditions: true })
-          if (!active) return
+          const batch = await data.listSessions({ limit: 100, offset, includeConditions: true })
+          if (!current()) return
           all.push(...batch)
           if (batch.length < 100) break
         }
-        if (active) { setSpots(foundSpots); setSessions(all) }
-      } catch(e) { if (active) setLoadError('기록을 불러오지 못했습니다. 로그인 상태와 연결을 확인해 주세요.') }
-      finally { if (active) setLoading(false) }
+        if (current()) { setSpots(foundSpots); setSessions(all.filter(s=>!deletedSessions.current.has(s.id))) }
+      } catch(e) { if (current()) setLoadError('기록을 불러오지 못했습니다. 로그인 상태와 연결을 확인해 주세요.') }
+      finally { if (current()) setLoading(false) }
     }
     load()
     return () => { active = false }
-  }, [revision,user.id])
+  }, [revision,user.id,data])
   const nickname = [user.user_metadata?.nickname, user.user_metadata?.preferred_username, user.user_metadata?.name, user.user_metadata?.full_name].find(n => typeof n === 'string' && n.trim()) || '서퍼'
   function navigate(next) { setRoute({page:next}); setError('') }
   function open(s) { journalScroll.remember(s.id); setRoute({page:'detail',sessionId:s.id}); setError('') }
   function returnToCalendar() { journalScroll.restore(); setView('calendar'); navigate('journal') }
-  async function saved(s) {
-    try { s = { ...s, conditions: await getConditions(s.id) } }
-    catch { s = { ...s, conditions: null, conditionsError: true }; setRevision(x=>x+1) }
+  function saved(s,{navigate:openSaved=true}={}) {
+    if(deletedSessions.current.has(s.id))return
+    loadGeneration.current++
+    setSpots(old=>[...old.filter(spot=>spot.id!==s.spot.id),s.spot])
     setSessions(old => [s, ...old.filter(x => x.id !== s.id)].sort((a,b) => Date.parse(b.started_at) - Date.parse(a.started_at)))
+    setRevision(x=>x+1)
+    if(!openSaved)return
     setDate(sessionParts(s).date); setMonth(sessionParts(s).date.slice(0,7))
     setRoute({page:'detail',sessionId:s.id},{replace:true}); setError('')
   }
@@ -91,8 +98,12 @@ export default function Journal() {
     if(removing.current || !selected)return
     if (!window.confirm('이 서핑 기록을 삭제할까요? 삭제한 기록은 복구할 수 없습니다.')) return
     removing.current=true;setBusy(true); setError('')
-    try { await deleteSession(selected.id); setSessions(old => old.filter(s => s.id !== selected.id)); navigate('journal') }
-    catch(e) { setError('기록을 삭제하지 못했습니다. 연결을 확인한 뒤 다시 시도해 주세요.') }
+    try {
+      await data.deleteSession(selected.id,user.id)
+      deletedSessions.current.add(selected.id);loadGeneration.current++
+      setSessions(old => old.filter(s => s.id !== selected.id));setRevision(x=>x+1);navigate('journal')
+    }
+    catch(e) { setError(mutationMessage(e,'delete')) }
     finally { removing.current=false;setBusy(false) }
   }
   async function logout() {
@@ -118,7 +129,7 @@ export default function Journal() {
       page === 'equipment' ? <EquipmentManager/> :
       page === 'recommendations' ? <Suspense fallback={<p role="status">예보 화면 불러오는 중...</p>}><Recommendations sessions={sessions} spots={spots} userId={user.id} client={forecastClient} loading={loading} error={loadError} onOpenSession={id=>{const session=sessions.find(s=>s.id===id && s.user_id===user.id);if(session)open(session)}}/></Suspense> :
       page === 'statistics' ? <Statistics sessions={sessions} spots={spots} loading={loading} error={loadError}/> :
-      page === 'add' || page === 'edit' ? loading ? <p role="status">스팟 불러오는 중...</p> : <SessionForm key={selected?.id || 'new'} session={page === 'edit' ? selected : null} spots={spots} boards={boards} initialDate={date} onSpot={s => setSpots(old => [...old.filter(x => x.id !== s.id),s])} onSaved={saved} onCancel={() => navigate('journal')} /> :
+      page === 'add' || page === 'edit' ? loading ? <p role="status">스팟 불러오는 중...</p> : <SessionForm key={selected?.id || 'new'} userId={user.id} session={page === 'edit' ? selected : null} spots={spots} initialDate={date} onSaved={saved} onCancel={() => navigate('journal')} persist={data.persist} conditionApi={data.conditions} spotSearch={data.spotSearch}/> :
       page === 'detail' && selected ? <SessionDetail session={selected} busy={busy} onEdit={()=>setPage('edit')} onDelete={remove} onReturn={returnToCalendar}/> :
       <section><div className="toolbar"><h2>서핑 기록</h2><div className="segments" aria-label="보기">{[['calendar','캘린더'],['list','목록']].map(([key,label]) => <button key={key} aria-pressed={view === key} onClick={() => setView(key)}>{label}</button>)}</div></div>
         {view==='list' ? <JournalFilters spots={recorded} boards={boards} spot={activeFilter} board={boardFilter} sort={sort} onSpot={setFilter} onBoard={setBoardFilter} onSort={setSort}/> :

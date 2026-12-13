@@ -9,6 +9,7 @@ test('marine snapshot storage preserves old data and deduplicates retrieval (moc
   let rpcCalls = 0
   let failure = null
   let rpcError = null
+  let skipWrite = false
   const client = {
     from() {
       return {
@@ -27,7 +28,7 @@ test('marine snapshot storage preserves old data and deduplicates retrieval (moc
       assert.equal(name, 'replace_session_marine')
       assert.equal(args.target_session, 'session')
       rpcCalls++
-      if (!rpcError) stored = args.samples
+      if (!rpcError && !skipWrite) stored = args.samples
       return Promise.resolve({ data: null, error: rpcError })
     },
   }
@@ -56,6 +57,10 @@ test('marine snapshot storage preserves old data and deduplicates retrieval (moc
   await assert.rejects(retrieveMarine(session, spot, true), { code: '42501' })
   assert.equal(stored, original)
   rpcError = null
+  skipWrite=true
+  await assert.rejects(retrieveMarine(session, spot, true), { code: 'MUTATION_UNCONFIRMED' })
+  assert.equal(stored,original)
+  skipWrite=false
   assert.deepEqual(await retrieveMarine(session, spot, true), fetched)
   stored = []
   const before = fetchCalls

@@ -1,4 +1,4 @@
-import {authenticatedClient,execute,result,pickFields,DataAccessError} from './dataAccess.js'
+import {authenticatedClient,execute,result,pickFields,DataAccessError,mutationRow} from './dataAccess.js'
 import {noteCategories,noteContent} from '../notes/noteModel.js'
 
 function payload(input,creating=false) {
@@ -30,18 +30,23 @@ export function listNotes(userId) {
 export function createNote(userId,input) {
   return execute(async()=>{
     const fields=payload(input,true),client=await owned(userId)
-    return result(client.from('surf_notes').insert({...fields,user_id:userId}).select('*').single())
+    return mutationRow(await result(client.from('surf_notes').insert({...fields,user_id:userId}).select('*').single()),
+      {is_completed:false,...fields,user_id:userId})
   })
 }
 export function updateNote(userId,id,input) {
   return execute(async()=>{
     const fields=payload(input),client=await owned(userId)
-    return result(client.from('surf_notes').update(fields).eq('user_id',userId).eq('id',id).select('*').single())
+    return mutationRow(await result(client.from('surf_notes').update(fields).eq('user_id',userId).eq('id',id).select('*').single()),
+      {...fields,id,user_id:userId})
   })
 }
 export function deleteNote(userId,id) {
   return execute(async()=>{
     const client=await owned(userId)
-    return result(client.from('surf_notes').delete().eq('user_id',userId).eq('id',id).select('id').single())
+    const deleted=await result(client.from('surf_notes').delete().eq('user_id',userId).eq('id',id).select('id'))
+    if(!Array.isArray(deleted)||deleted.length!==1||deleted[0]?.id!==id)
+      throw new DataAccessError('The requested note deletion was not confirmed.','NOTE_DELETE_UNCONFIRMED')
+    return deleted[0]
   })
 }

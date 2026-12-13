@@ -21,5 +21,6 @@ export function EquipmentProvider({userId,children}) {
   async function register(board,wetsuit) {const rows=await registerEquipment(userId,board,wetsuit);merge(rows);return rows}
   async function rename(id,name) {const row=await renameEquipment(userId,id,name);merge([row]);return row}
   async function archive(id) {const row=await archiveEquipment(userId,id);merge([row]);return row}
-  return <EquipmentContext.Provider value={{items,loading,error,reload,register,rename,archive}}>{children}</EquipmentContext.Provider>
+  function syncJournalEquipment(rows,replayed){if(replayed){if(alive.current)reload()}else if(rows.length)merge(rows)}
+  return <EquipmentContext.Provider value={{items,loading,error,reload,register,rename,archive,syncJournalEquipment}}>{children}</EquipmentContext.Provider>
 }

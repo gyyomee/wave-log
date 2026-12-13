@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {noteContent,sortNotes,noteError,noteCategories,visibleNotes} from '../src/notes/noteModel.js'
+import {noteContent,sortNotes,noteError,noteCategories,visibleNotes,withoutDeletedNotes} from '../src/notes/noteModel.js'
 import {journalRoute} from '../src/journal/useJournalRoute.js'
 
 test('notes have exactly two categories, preserve multiline text and reject blank/oversize content',()=>{
@@ -34,7 +34,7 @@ test('both categories stay active-first and newest-first without dropping comple
 })
 test('notes CRUD reloads saved values, paginates, rejects owner fields and requires current user (mocked)',async t=>{
   const actual=await import('../src/services/dataAccess.js')
-  let user='a',next=1
+  let user='a',next=1,deleteResponse,updateResponse
   const records=[{id:'b-private',user_id:'b',category:'practice',content:'private',is_completed:false,created_at:'2026-12-01'}]
   const queries=[]
   const client={from(table){
@@ -42,7 +42,7 @@ test('notes CRUD reloads saved values, paginates, rejects owner fields and requi
     let method='read',input,one=false,cursor=null
     const filters=[]
     const q={
-      select(){return q},eq(key,value){filters.push([key,value]);return q},
+      select(fields){if(method==='delete')assert.equal(fields,'id');return q},eq(key,value){filters.push([key,value]);return q},
       order(key){assert.equal(key,'id');return q},limit(n){assert.equal(n,250);return q},
       gt(key,value){assert.equal(key,'id');cursor=value;return q},
       insert(value){method='insert';input=value;return q},
@@ -50,6 +50,8 @@ test('notes CRUD reloads saved values, paginates, rejects owner fields and requi
       delete(){method='delete';return q},single(){one=true;return q},
       then(resolve){
         queries.push({method,filters})
+        if(method==='delete'&&deleteResponse)return resolve(deleteResponse)
+        if(method==='update'&&updateResponse)return resolve(updateResponse)
         let found=records.filter(row=>filters.every(([k,v])=>row[k]===v)&&(!cursor||row.id>cursor)).sort((a,b)=>a.id.localeCompare(b.id))
         if(method==='insert'){const row={id:'a'+next++,created_at:'2026-12-10',updated_at:'2026-12-10',is_completed:false,...input};records.push(row);found=[row]}
         if(method==='update')found.forEach(row=>Object.assign(row,input))
@@ -76,15 +78,39 @@ test('notes CRUD reloads saved values, paginates, rejects owner fields and requi
   assert.equal((await api.listNotes('a')).find(n=>n.id===practice.id).is_completed,true)
   await api.updateNote('a',practice.id,{is_completed:false})
   assert.equal((await api.listNotes('a')).find(n=>n.id===practice.id).is_completed,false)
-  await api.deleteNote('a',practice.id)
+  for(const data of [null,{...goal,id:'wrong'},{...goal,is_completed:false}]){
+    updateResponse={data,error:null}
+    await assert.rejects(api.updateNote('a',goal.id,{is_completed:true}),{code:'MUTATION_UNCONFIRMED'})
+  }
+  updateResponse=undefined
+  for(const data of [null,[],[{id:'different'}],[{id:practice.id},{id:practice.id}]]){
+    deleteResponse={data,error:null}
+    await assert.rejects(api.deleteNote('a',practice.id),e=>e.code==='NOTE_DELETE_UNCONFIRMED')
+  }
+  deleteResponse={data:null,error:{code:'42501',message:'denied'}}
+  await assert.rejects(api.deleteNote('a',practice.id),e=>e.code==='42501')
+  deleteResponse=undefined
+  assert.equal((await api.deleteNote('a',practice.id)).id,practice.id)
   assert.equal((await api.listNotes('a')).length,2)
   for(const data of [{category:'other',content:'x'},{category:'goal',content:' '},{category:'practice',content:'x',is_completed:'yes'},{category:'goal',content:'x',user_id:'b'},{category:'goal',content:'x',created_at:'x'}])
     await assert.rejects(api.createNote('a',data),e=>e.code==='INVALID_INPUT')
   await assert.rejects(api.updateNote('a',goal.id,{user_id:'b'}),e=>e.code==='INVALID_INPUT')
   await assert.rejects(api.updateNote('a','b-private',{content:'forged'}),e=>e.code==='PGRST116')
-  await assert.rejects(api.deleteNote('a','b-private'),e=>e.code==='PGRST116')
+  await assert.rejects(api.deleteNote('a','b-private'),e=>e.code==='NOTE_DELETE_UNCONFIRMED')
   assert.equal(records.find(n=>n.id==='b-private').content,'private')
   assert.ok(queries.filter(q=>q.method!=='insert').every(q=>q.filters.some(([k,v])=>k==='user_id'&&v==='a')))
   user='b';await assert.rejects(api.createNote('a',{category:'goal',content:'x'}),e=>e.code==='AUTH_CHANGED')
+  await assert.rejects(api.deleteNote('a',goal.id),e=>e.code==='AUTH_CHANGED')
   user=null;await assert.rejects(api.listNotes('a'),e=>e.code==='UNAUTHENTICATED')
+})
+
+test('a late list snapshot cannot restore a confirmed deletion or drop unrelated notes',()=>{
+  const old=[{id:'goal',category:'goal',is_completed:true},{id:'practice',category:'practice'}]
+  const confirmed=new Set()
+  const apply=()=>withoutDeletedNotes(old,confirmed)
+  assert.deepEqual(apply(),old)
+  confirmed.add('goal')
+  assert.deepEqual(apply(),[old[1]])
+  assert.equal(old.length,2)
+  assert.deepEqual(withoutDeletedNotes(old,new Set()),old)
 })

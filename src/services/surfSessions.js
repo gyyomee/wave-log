@@ -1,4 +1,4 @@
-import { authenticatedClient, execute, pickFields, result, timestamp, DataAccessError } from './dataAccess.js'
+import { authenticatedClient, execute, pickFields, result, timestamp, DataAccessError, mutationRow } from './dataAccess.js'
 
 const fields = ['spot_id', 'started_at', 'ended_at', 'session_timezone', 'board_name', 'board_length_ft', 'overall_rating', 'wave_rating', 'performance_rating', 'crowd_level', 'notes']
 const withSpot = '*, spot:surf_spots!surf_sessions_owned_spot_fkey(*)'
@@ -41,7 +41,7 @@ export function createSession(input) {
   return execute(async () => {
     const record = values(input)
     const { client, userId } = await authenticatedClient()
-    return result(client.from('surf_sessions').insert({ ...record, user_id: userId }).select(withSpot).single())
+    return mutationRow(await result(client.from('surf_sessions').insert({ ...record, user_id: userId }).select(withSpot).single()),{user_id:userId})
   })
 }
 
@@ -49,13 +49,20 @@ export function updateSession(id, input) {
   return execute(async () => {
     const record = values(input)
     const { client, userId } = await authenticatedClient()
-    return result(client.from('surf_sessions').update(record).eq('id', id).eq('user_id', userId).select(withSpot).single())
+    return mutationRow(await result(client.from('surf_sessions').update(record).eq('id', id).eq('user_id', userId).select(withSpot).single()),{id,user_id:userId})
   })
 }
 
-export function deleteSession(id) {
+export function deleteSession(id,expectedOwner) {
   return execute(async () => {
     const { client, userId } = await authenticatedClient()
-    return result(client.from('surf_sessions').delete().eq('id', id).eq('user_id', userId).select('id').single())
+    if(expectedOwner && expectedOwner!==userId)throw new DataAccessError('Account changed.','AUTH_CHANGED')
+    const rows=await result(client.from('surf_sessions').delete().eq('id', id).eq('user_id', userId).select('id'))
+    if(Array.isArray(rows) && rows.length===1)return {...mutationRow(rows[0],{id}),outcome:'deleted'}
+    if(rows!==null && (!Array.isArray(rows)||rows.length!==0))throw new DataAccessError('Unexpected delete response.','MUTATION_UNCONFIRMED')
+    const visible=await result(client.from('surf_sessions').select('id').eq('id',id).eq('user_id',userId).limit(1))
+    if((await authenticatedClient()).userId!==userId)throw new DataAccessError('Account changed.','AUTH_CHANGED')
+    if(Array.isArray(visible)&&visible.length===0)return {id,outcome:'absent'}
+    throw new DataAccessError('Delete was not confirmed.','MUTATION_UNCONFIRMED')
   })
 }

@@ -44,6 +44,18 @@ with changed as (update public.surf_notes set is_completed=true where id='103100
 select is(count(*),0::bigint,'Cannot complete B practice note') from changed;
 with changed as (delete from public.surf_notes where category='practice' returning *)
 select is(count(*),1::bigint,'Can delete own note') from changed;
+reset role;
+insert into public.surf_notes(id,user_id,category,content,is_completed) values
+('10310000-0000-4000-8000-000000000003','10300000-0000-4000-8000-000000000001','goal','Completed disposable goal',true),
+('10310000-0000-4000-8000-000000000004','10300000-0000-4000-8000-000000000001','goal','Active disposable goal',false);
+set local role authenticated;
+with changed as (delete from public.surf_notes where user_id=auth.uid() and id='10310000-0000-4000-8000-000000000003' returning id)
+select is(array_agg(id::text),array['10310000-0000-4000-8000-000000000003'],'Delete returns exactly the completed goal ID') from changed;
+with changed as (delete from public.surf_notes where user_id=auth.uid() and id='10310000-0000-4000-8000-000000000004' returning id)
+select is(array_agg(id::text),array['10310000-0000-4000-8000-000000000004'],'Delete returns exactly the active goal ID') from changed;
+with changed as (delete from public.surf_notes where user_id=auth.uid() and id='10310000-0000-4000-8000-000000000004' returning id)
+select is(count(*),0::bigint,'Repeat delete affects zero rows') from changed;
+select is((select count(*) from public.surf_notes where id in ('10310000-0000-4000-8000-000000000003','10310000-0000-4000-8000-000000000004')),0::bigint,'Both deleted goal IDs stay absent on reread');
 select throws_ok($$select public.assert_account_deletion_dependencies()$$,'42501',null,'Client cannot call deletion audit');
 reset role;
 set local role anon;

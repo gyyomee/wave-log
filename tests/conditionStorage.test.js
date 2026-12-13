@@ -15,7 +15,8 @@ test('condition save preserves legacy values, hourly originals and separate inte
       select() { return {eq() { return {maybeSingle:async()=>({data:JSON.parse(JSON.stringify(payload)),error:null})} } } },
     }
   } }
-  t.mock.module('../src/services/dataAccess.js',{namedExports:{
+  const access=await import('../src/services/dataAccess.js')
+  t.mock.module('../src/services/dataAccess.js',{namedExports:{...access,
     authenticatedClient:async()=>({client,user:{id:'test'}}),
     execute:async fn=>fn(),
     result:async promise=>(await promise).data,

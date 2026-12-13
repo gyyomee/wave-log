@@ -7,7 +7,8 @@ import { ratings } from './dates'
 import { forecastRange, forecastRequest, forecastState } from './forecast'
 import { sessionValues } from './conditionPersistence'
 
-export function useConditions(session, spot, start, end, timezone='Asia/Seoul') {
+const service={getConditions,listMarine,fetchConditionSnapshot}
+export function useConditions(session, spot, start, end, timezone='Asia/Seoul',draft,api=service) {
   const [state, setState] = useState({ api_values: {}, manual_fields: [], wetsuit: '' })
   const [intent, setIntent] = useState(() => initialIntent(session, Object.keys(ratings)))
   const [ready, setReady] = useState(false)
@@ -27,22 +28,23 @@ export function useConditions(session, spot, start, end, timezone='Asia/Seoul') 
     setLoadError(''); setReady(false)
     async function load() {
       try {
-        const saved = session ? await getConditions(session.id) : null
+        const saved = session ? await api.getConditions(session.id) : null
         if (!active) return
         if (saved) {
-          setState(saved)
-          setOriginalWetsuit(saved.wetsuit)
-          setIntent({ ...initialIntent(session, Object.keys(ratings)), ...saved.rating_intent })
+          setState(draft?.state??saved)
+          setOriginalWetsuit(draft?.originalWetsuit??saved.wetsuit)
+          setIntent(draft?.intent??{ ...initialIntent(session, Object.keys(ratings)), ...saved.rating_intent })
         }
+        else if(draft){setState(draft.state);setIntent(draft.intent);setOriginalWetsuit(draft.originalWetsuit)}
         if (session) {
-          try { marine.current = await listMarine(session.id) } catch { /* Prefill can fetch without stored samples. */ }
+          try { marine.current = await api.listMarine(session.id) } catch { /* Prefill can fetch without stored samples. */ }
         }
         if (active) setReady(true)
       } catch(e) { if (active) setLoadError('기존 환경값을 불러오지 못했습니다. 연결을 확인한 뒤 다시 불러와 주세요.') }
     }
     load()
     return () => { active = false }
-  }, [session?.id, loadRetry])
+  }, [session?.id, loadRetry,api])
   useEffect(() => {
     if (ready) setState(old => forecastState(old, ranges, ctx))
   }, [rangeKey, ready, ctx])
@@ -52,7 +54,7 @@ export function useConditions(session, spot, start, end, timezone='Asia/Seoul') 
     setLoading(true); setMessage('')
     const timer = setTimeout(async () => {
       try {
-        const response = await fetchConditionSnapshot({ id: session?.id || 'draft', started_at: request.started_at, ended_at: request.ended_at }, {...spot,timezone}, { savedMarine: marine.current })
+        const response = await api.fetchConditionSnapshot({ id: session?.id || 'draft', started_at: request.started_at, ended_at: request.ended_at }, {...spot,timezone}, { savedMarine: marine.current })
         if (!active) return
         const hourly = response.hourly || []
         setState(old => {
@@ -64,6 +66,6 @@ export function useConditions(session, spot, start, end, timezone='Asia/Seoul') 
       finally { if (active) setLoading(false) }
     }, 600)
     return () => { active = false; clearTimeout(timer) }
-  }, [ctx, ready, retry, timezone])
+  }, [ctx, ready, retry, timezone,api])
   return { state: forecastState(state,ranges,ctx), setState, ranges, start, end, timezone, intent, setIntent, ready, loadError, message, loading, originalWetsuit, ctx, retry: () => setRetry(n => n+1), reload: () => setLoadRetry(n => n+1) }
 }

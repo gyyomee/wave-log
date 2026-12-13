@@ -1,5 +1,4 @@
-// Keep the assigned ID even if the second request fails. A retry updates the
-// same journal, and concurrent submits share one in-flight operation.
+// Previous sequential saver, kept only for legacy behavior regression tests.
 export function journalSaver(id, create, update, saveConditions, registerEquipment) {
   let sessionId=id, pending=null
   return (record,conditions,intent,equipment)=>{

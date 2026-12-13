@@ -1,13 +1,19 @@
 import {useEffect,useRef,useState} from 'react'
 import * as services from '../services/surfNotes'
 import NoteActions from './NoteActions'
-import {noteCategories,noteContent,noteError,sortNotes,visibleNotes} from './noteModel'
+import {noteCategories,noteContent,noteError,sortNotes,visibleNotes,withoutDeletedNotes} from './noteModel'
 import './notes.css'
 
 const sections=[
   {category:'goal',description:'앞으로 이루고 싶은 서핑 목표를 기록해요.',placeholder:'예: 컷백 성공하기',inputLabel:'새 달성 목표',addLabel:'목표 추가',empty:'아직 등록한 목표가 없습니다.'},
   {category:'practice',description:'받은 피드백과 다음 서핑에서 신경 쓸 점을 기록해요.',placeholder:'예: 테이크오프 후 시선 먼저 돌리기',inputLabel:'새 연습 포인트',addLabel:'메모 추가',empty:'아직 작성한 메모가 없습니다.'},
 ]
+function deleteError(error) {
+  if(['NOTE_DELETE_UNCONFIRMED','PGRST116'].includes(error?.code))
+    return '노트가 삭제되었는지 확인하지 못했습니다. 화면을 새로고침해 확인해 주세요.'
+  if(['UNAUTHENTICATED','AUTH_CHANGED','NOT_CONFIGURED','42501','42P01','PGRST205'].includes(error?.code))return noteError(error)
+  return '노트를 삭제하지 못했습니다. 연결을 확인한 뒤 다시 시도해 주세요.'
+}
 
 export function NoteList({rows,busy,edit,error,bindFocus=()=>()=>{},onEdit,onEditChange,onCancel,onSave,onComplete,onDelete}) {
   return <ul className="note-list" aria-busy={busy}>{rows.map(row=><li key={row.id} className={'surf-note'+(row.category==='goal'?' goal-note':'')+(row.is_completed?' completed':'')}>
@@ -24,12 +30,17 @@ export function NoteList({rows,busy,edit,error,bindFocus=()=>()=>{},onEdit,onEdi
   </li>)}</ul>
 }
 export default function SurfNotes({userId,api=services}) {
+  return <OwnedSurfNotes key={userId} userId={userId} api={api}/>
+}
+
+function OwnedSurfNotes({userId,api}) {
   const [rows,setRows]=useState([])
   const [drafts,setDrafts]=useState({goal:'',practice:''}),[edit,setEdit]=useState(null)
   const [creating,setCreating]=useState({goal:false,practice:false}),[showCompleted,setShowCompleted]=useState({goal:false,practice:false})
   const [loading,setLoading]=useState(true),[loadError,setLoadError]=useState(''),[error,setError]=useState(null),[notice,setNotice]=useState(null)
   const [busy,setBusy]=useState(false),[revision,setRevision]=useState(0),[focusKey,setFocusKey]=useState(null)
   const pending=useRef(false),alive=useRef(false),focusNodes=useRef({})
+  const deletedIds=useRef(new Set())
   const bindFocus=key=>node=>{if(node)focusNodes.current[key]=node;else delete focusNodes.current[key]}
   useEffect(()=>{alive.current=true;return()=>{alive.current=false}},[])
   useEffect(()=>{
@@ -41,14 +52,14 @@ export default function SurfNotes({userId,api=services}) {
   },[busy,focusKey])
   useEffect(()=>{
     let current=true;setLoading(true);setLoadError('')
-    api.listNotes(userId).then(data=>{if(current)setRows(data)},e=>{if(current)setLoadError(noteError(e))}).finally(()=>{if(current)setLoading(false)})
+    api.listNotes(userId).then(data=>{if(current)setRows(()=>withoutDeletedNotes(data,deletedIds.current))},e=>{if(current)setLoadError(noteError(e))}).finally(()=>{if(current)setLoading(false)})
     return()=>{current=false}
   },[api,userId,revision])
-  async function run(action,message,category,target='new') {
+  async function run(action,message,category,target='new',describeError=noteError) {
     if(pending.current)return
     pending.current=true;setBusy(true);setError(null);setNotice(null)
     try {await action();if(alive.current)setNotice({category,message})}
-    catch(e){if(alive.current)setError({category,target,message:noteError(e)})}
+    catch(e){if(alive.current)setError({category,target,message:describeError(e)})}
     finally {pending.current=false;if(alive.current)setBusy(false)}
   }
   function validate(content,category,target='new') {
@@ -88,9 +99,15 @@ export default function SurfNotes({userId,api=services}) {
   function remove(row) {
     if(pending.current || !window.confirm('이 노트를 삭제할까요? 삭제한 노트는 복구할 수 없습니다.'))return
     run(async()=>{
-      await api.deleteNote(userId,row.id)
-      if(alive.current){setRows(old=>old.filter(n=>n.id!==row.id));if(edit?.id===row.id)setEdit(null);setFocusKey('add-'+row.category)}
-    },'노트를 삭제했습니다.',row.category,row.id)
+      const deleted=await api.deleteNote(userId,row.id)
+      if(deleted?.id!==row.id)throw Object.assign(new Error('Delete not confirmed'),{code:'NOTE_DELETE_UNCONFIRMED'})
+      if(alive.current){
+        deletedIds.current.add(row.id)
+        setRows(old=>withoutDeletedNotes(old,deletedIds.current))
+        setEdit(old=>old?.id===row.id?null:old)
+        setFocusKey('add-'+row.category)
+      }
+    },'노트를 삭제했습니다.',row.category,row.id,deleteError)
   }
   return <section className="surf-notes"><h2>나의 서핑 노트</h2>
     <p className="notes-introduction">서핑하면서 배운 점과 앞으로 해보고 싶은 것들을 기록해요.</p>

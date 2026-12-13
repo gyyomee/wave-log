@@ -5,6 +5,7 @@ import { updateSpot } from '../services/surfSpots'
 import { seoulParts } from './dates'
 import SpotInput from './SpotInput'
 import { relevantMarine } from '../services/relevantMarine'
+import { mutationMessage } from '../services/dataAccess'
 
 export default function MarineConditions({ session, onSpot }) {
   const [spot, setSpot] = useState(session.spot)
@@ -24,7 +25,7 @@ export default function MarineConditions({ session, onSpot }) {
         try { coordinates(spot) } catch { setStatus('파도 정보를 가져오려면 스팟 좌표가 필요합니다.'); return }
         const rows = await retrieveMarine(session, spot)
         if (active) { setSamples(rows); setStatus(rows.length ? '' : '파도 데이터 없음') }
-      } catch(e) { if (active) setError('파도 정보 조회 실패: ' + e.message) }
+      } catch { if (active) setError('파도 정보를 불러오지 못했습니다. 다시 시도해 주세요.') }
       finally { if (active) setBusy(false) }
     }
     load()
@@ -37,7 +38,7 @@ export default function MarineConditions({ session, onSpot }) {
       coordinates(spot)
       const rows = await retrieveMarine(session, spot, refresh)
       setSamples(rows); setStatus(rows.length ? '' : '파도 데이터 없음')
-    } catch(e) { setError('파도 정보 조회 실패: ' + e.message) }
+    } catch(e) { setError(mutationMessage(e,'save')) }
     finally { setBusy(false) }
   }
   async function saveCoordinates(place) {
@@ -52,7 +53,7 @@ export default function MarineConditions({ session, onSpot }) {
         const rows = await retrieveMarine(session, updated)
         setSamples(rows); setStatus(rows.length ? '' : '파도 데이터 없음')
       }
-    } catch(e) { setError(e.message) }
+    } catch(e) { setError(mutationMessage(e,'save')) }
     finally { setBusy(false) }
   }
   const visibleSamples = relevantMarine(samples,session,spot)

@@ -6,7 +6,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { createServer } from 'vite'
 import { initialRatings, initialIntent } from '../src/journal/conditionModel.js'
 import { ratingValue } from '../src/journal/suggestions.js'
-import { journalSaver } from '../src/services/journalSave.js'
+import { conditionPayload } from '../src/services/sessionConditions.js'
 
 test('top navigation keeps calendar/My Page and preserves creation and nested statistics access',()=>{
   const source=readFileSync(new URL('../src/journal/Journal.jsx',import.meta.url),'utf8')
@@ -24,11 +24,8 @@ test('displayed default and existing ratings save with no confirmation requireme
     const ratings=initialRatings(session,keys), intent=initialIntent(session,keys)
     const record=Object.fromEntries(keys.map(key=>[key,ratingValue(ratings[key])]))
     const expected=session ? {overall_rating:5,wave_rating:null,crowd_level:1} : {overall_rating:3,wave_rating:3,crowd_level:3}
-    let writes=0
-    const persist=async data=>{writes++;assert.deepEqual(data,expected);return{id:session?.id || 'new'}}
-    const save=journalSaver(session?.id,persist,async(id,data)=>persist(data),async(id,conditions,savedIntent)=>assert.deepEqual(savedIntent,intent))
-    await save(record,{},intent)
-    assert.equal(writes,1)
+    assert.deepEqual(record,expected)
+    assert.deepEqual(conditionPayload({},intent).rating_intent,intent)
   }
   const form=readFileSync(new URL('../src/journal/SessionForm.jsx',import.meta.url),'utf8')
   assert.doesNotMatch(form,/onConfirm|confirmed|3점 확인/)
