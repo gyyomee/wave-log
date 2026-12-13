@@ -19,14 +19,27 @@ import EquipmentInput from '../equipment/EquipmentInput'
 import { journalEquipmentName } from '../equipment/equipmentModel'
 import { equipmentName } from '../services/equipment'
 import { sessionTimes } from './sessionTimes'
+import {saveCloudDraft,cloudDraftError} from '../services/cloudJournalDrafts'
+import {editableDraftEnvironment,remainingDraftTime} from './cloudDraftModel'
 
-export default function SessionForm({ userId,session, spots, onSaved, onCancel, initialDate, persist=saveAtomicJournal, conditionApi,spotSearch }) {
+export default function SessionForm({ userId,session,cloudDraft,spots,onSaved,onCancel,initialDate,persist=saveAtomicJournal,conditionApi,spotSearch }) {
   const [initial]=useState(()=>{
     if(!userId)return {}
     try {return {pending:readJournalDraft(userId,session?.id)}}catch{return {blocked:true}}
   })
   const [pending,setPending]=useState(initial.pending??null)
-  const resumed=initial.pending?.draft
+  const [cloud,setCloud]=useState(()=>initial.pending
+    ?(initial.pending.args.p_draft_id?{id:initial.pending.args.p_draft_id,revision:initial.pending.args.p_draft_revision}:null)
+    :cloudDraft)
+  const [draftMessage,setDraftMessage]=useState(''),[draftBlocked,setDraftBlocked]=useState(false)
+  const [,setTick]=useState(0)
+  useEffect(()=>{
+    if(!cloud?.server_now)return
+    const timer=setInterval(()=>setTick(value=>value+1),15_000)
+    return()=>clearInterval(timer)
+  },[cloud])
+  const expired=!!cloud?.server_now&&!remainingDraftTime(cloud.expires_at,cloud.server_now,performance.now()-cloud.receivedAt)
+  const resumed=initial.pending?.draft??cloudDraft?.payload
   const historical=session ? {...session,spot:session.spot || spots.find(s=>s.id===session.spot_id)} : null
   const start = session ? sessionParts(historical) : { date: initialDate, time: '09:00' }
   const end = session ? sessionParts(historical,true) : { date: initialDate, time: '10:00' }
@@ -50,6 +63,18 @@ export default function SessionForm({ userId,session, spots, onSaved, onCancel, 
   const endedAt = times.ended_at
   const conditions = useConditions(session, selectedSpot, startedAt, endedAt,timezone,resumed?.environment,conditionApi)
   const change = e => setForm(f => ({ ...f, [e.target.name]: e.target.value }))
+  async function saveDraft(){
+    if(saving.current||pending||draftBlocked||expired)return
+    saving.current=true;setBusy(true);setError('');setDraftMessage('')
+    try{
+      setCloud(await saveCloudDraft(userId,cloud,{form,name,place,searchMode,
+        environment:editableDraftEnvironment(conditions.state,conditions.intent)}))
+      setDraftMessage('임시저장했습니다.')
+    }catch(e){
+      setError(cloudDraftError(e))
+      if(!cloud&&!journalWriteRejected(e)||['PWL04','PWL05'].includes(e.code))setDraftBlocked(true)
+    }finally{saving.current=false;setBusy(false)}
+  }
   async function chooseLocation(spot) {
     const ticket=++selectionTicket.current
     const existing=spot.external ? spots.find(s=>s.id===form.spot_id) : null
@@ -70,7 +95,8 @@ export default function SessionForm({ userId,session, spots, onSaved, onCancel, 
     catch(e){
       if(journalWriteRejected(e)){
         try {clearJournalDraft(userId,session?.id,request.args.p_request_id);setPending(null)}catch{/* Keep the recovery request if storage fails. */}
-        setError(mutationMessage(e,'save'))
+        setError(['PWL04','PWL05'].includes(e.code)?cloudDraftError(e):mutationMessage(e,'save'))
+        if(['PWL04','PWL05'].includes(e.code))setDraftBlocked(true)
       }else setError('저장 결과를 확인하지 못했습니다. 같은 저장 요청을 다시 확인해 주세요.')
       return
     }
@@ -86,6 +112,7 @@ export default function SessionForm({ userId,session, spots, onSaved, onCancel, 
       try {await send(pending)}finally{saving.current=false;setBusy(false)}
       return
     }
+    if(expired||draftBlocked)return
     if(locating || !conditions.ready || conditions.loading) return
     setError('')
     if(!timezone)return setError('스팟의 시간대를 먼저 확인해 주세요.')
@@ -109,7 +136,8 @@ export default function SessionForm({ userId,session, spots, onSaved, onCancel, 
         searchMode==='kakao'?{country:'KR',country_code:'KR',timezone:'Asia/Seoul'}:{timezone})
       const record = { spot_id, started_at, ended_at, session_timezone:timezone, board_name: board, notes: form.notes.trim() || null, ...Object.fromEntries(Object.keys(ratings).map(k => [k, ratingValue(form[k])])) }
       const requestId=crypto.randomUUID()
-      const request={args:{p_request_id:requestId,p_session_id:session?.id??requestId,p_create:!session,
+      const request={args:{p_request_id:requestId,p_session_id:session?.id??cloud?.id??requestId,p_create:!session,
+        ...(cloud?{p_draft_id:cloud.id,p_draft_revision:cloud.revision}:{}),
         p_session:record,p_conditions:conditionPayload({...conditions.state,wetsuit,_timezone:timezone},conditions.intent),
         p_spot:spotChange,p_board:registration.board,p_wetsuit:registration.wetsuit},
         draft:{form,name,place,searchMode,environment:{state:conditions.state,intent:conditions.intent,originalWetsuit:conditions.originalWetsuit}}}
@@ -123,7 +151,7 @@ export default function SessionForm({ userId,session, spots, onSaved, onCancel, 
   }
   return <section><h2>{session ? '기록 수정' : '새 서핑 기록'}</h2>
     <form className="journal-form" onSubmit={save}>
-      <fieldset disabled={busy || !!pending || !conditions.ready}>
+      <fieldset disabled={busy || !!pending || expired || (draftBlocked && !!cloud) || !conditions.ready}>
         <SpotInput spots={spots} value={name} selectedSpot={selectedSpot} search={spotSearch} onModeChange={setSearchMode} locationValid={validLocation(selectedSpot)} onChange={value => { selectionTicket.current++;setLocating(false);setName(value);setPlace(null);setForm(f=>({...f,spot_id:''})) }} onSelect={chooseLocation}/>
         {locating && <p role="status">현지 시간대 확인 중...</p>}
         {timezone ? <small>{selectedSpot?.country_name || selectedSpot?.country_code || selectedSpot?.country || ''} · {timezone} 현지 시각</small> : session ? <p role="alert">시간대 미확인: 기존 시각은 UTC 원본으로 표시합니다. 위치를 확인해 주세요.</p> : null}
@@ -145,8 +173,12 @@ export default function SessionForm({ userId,session, spots, onSaved, onCancel, 
       </fieldset>
       {!conditions.ready && <p role="status">{conditions.loadError || '기존 환경값 확인 중...'}{conditions.loadError && <button type="button" onClick={conditions.reload}>다시 불러오기</button>}</p>}
       {error && <p role="alert" className="form-message error">{error}</p>}
+      {draftMessage&&<p role="status">{draftMessage}</p>}
+      {expired&&!pending&&<p role="alert">임시저장이 만료되었습니다. 임시저장 목록을 다시 확인해 주세요.</p>}
       {pending&&!busy&&<p role="status">확인되지 않은 저장 요청이 있습니다. 같은 요청을 다시 확인할 수 있습니다.</p>}
-      <div className="actions"><button disabled={busy} type="button" onClick={onCancel}>{pending?'나가기':'취소'}</button><button className="save" disabled={busy || initial.blocked || (!pending && (locating || !timezone || !conditions.ready || conditions.loading))}>{busy ? '저장 중...' : pending?'저장 결과 확인':'저장'}</button></div>
+      <div className="actions"><button disabled={busy} type="button" onClick={onCancel}>{pending?'나가기':'취소'}</button>
+        {!session&&!pending&&<button type="button" onClick={saveDraft} disabled={busy||draftBlocked||expired||locating||!conditions.ready}>임시저장</button>}
+        <button className="save" disabled={busy || initial.blocked || (!pending && (locating || expired || draftBlocked || !timezone || !conditions.ready || conditions.loading))}>{busy ? '저장 중...' : pending?'저장 결과 확인':'저장'}</button></div>
     </form>
   </section>
 }

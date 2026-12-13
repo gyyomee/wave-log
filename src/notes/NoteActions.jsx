@@ -25,7 +25,9 @@ export default function NoteActions({row,busy,editing,bindFocus,onEdit,onDelete}
     if(next!==undefined){e.preventDefault();buttons[next]?.focus()}
   }
   const date=new Intl.DateTimeFormat('ko-KR',{year:'numeric',month:'long',day:'numeric'}).format(new Date(row.created_at))
-  return <div className="note-actions" ref={root} onBlur={e=>{if(!e.currentTarget.contains(e.relatedTarget))setOpen(false)}}>
+  // A pointer press can blur the focused menu item without moving focus to
+  // the pressed button. Let its click (or the outside pointer handler) finish.
+  return <div className="note-actions" ref={root} onBlur={e=>{if(e.relatedTarget && !e.currentTarget.contains(e.relatedTarget))setOpen(false)}}>
     <button className="note-menu-trigger" type="button" ref={node=>{trigger.current=node;bindFocus('button-'+row.id)(node)}} disabled={busy}
       aria-label="노트 더보기" title="수정 및 삭제" aria-describedby={'note-content-'+row.id} aria-haspopup="menu" aria-expanded={open} aria-controls={open?'note-menu-'+row.id:undefined}
       onClick={()=>{last.current=false;setOpen(value=>!value)}} onKeyDown={e=>{

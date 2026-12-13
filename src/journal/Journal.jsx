@@ -11,6 +11,8 @@ import JournalHeader from '../components/JournalHeader'
 import Icon from '../components/Icon'
 import {useJournalScroll} from './useJournalScroll'
 import { mutationMessage } from '../services/dataAccess'
+import CloudDraftList from './CloudDraftList'
+import {readJournalDraft} from './journalDraft'
 import { boardNames } from './suggestions'
 import JournalFilters, {SpotFilter,listJournalSessions} from './JournalFilters'
 import { recordedSpots, recordedSpotSelection } from './recordedSpots'
@@ -53,6 +55,7 @@ export default function Journal({data=journalData}) {
   const deletedSessions=useRef(new Set()),loadGeneration=useRef(0)
   const [busy, setBusy] = useState(false)
   const [revision, setRevision] = useState(0)
+  const [cloudDraft,setCloudDraft]=useState(null)
   useEffect(()=>{
     if(!loading && !loadError && filter!==activeFilter)setFilter(activeFilter)
   },[loading,loadError,filter,activeFilter])
@@ -81,7 +84,11 @@ export default function Journal({data=journalData}) {
     return () => { active = false }
   }, [revision,user.id,data])
   const nickname = [user.user_metadata?.nickname, user.user_metadata?.preferred_username, user.user_metadata?.name, user.user_metadata?.full_name].find(n => typeof n === 'string' && n.trim()) || '서퍼'
-  function navigate(next) { setRoute({page:next}); setError('') }
+  function navigate(next) { setCloudDraft(null);setRoute({page:next}); setError('') }
+  function openDraft(draft) {
+    try {setCloudDraft(readJournalDraft(user.id,null)?null:draft)}catch{setCloudDraft(null)}
+    setRoute({page:'add'});setError('')
+  }
   function open(s) { journalScroll.remember(s.id); setRoute({page:'detail',sessionId:s.id}); setError('') }
   function returnToCalendar() { journalScroll.restore(); setView('calendar'); navigate('journal') }
   function saved(s,{navigate:openSaved=true}={}) {
@@ -129,9 +136,10 @@ export default function Journal({data=journalData}) {
       page === 'equipment' ? <EquipmentManager/> :
       page === 'recommendations' ? <Suspense fallback={<p role="status">예보 화면 불러오는 중...</p>}><Recommendations sessions={sessions} spots={spots} userId={user.id} client={forecastClient} loading={loading} error={loadError} onOpenSession={id=>{const session=sessions.find(s=>s.id===id && s.user_id===user.id);if(session)open(session)}}/></Suspense> :
       page === 'statistics' ? <Statistics sessions={sessions} spots={spots} loading={loading} error={loadError}/> :
-      page === 'add' || page === 'edit' ? loading ? <p role="status">스팟 불러오는 중...</p> : <SessionForm key={selected?.id || 'new'} userId={user.id} session={page === 'edit' ? selected : null} spots={spots} initialDate={date} onSaved={saved} onCancel={() => navigate('journal')} persist={data.persist} conditionApi={data.conditions} spotSearch={data.spotSearch}/> :
+      page === 'add' || page === 'edit' ? loading ? <p role="status">스팟 불러오는 중...</p> : <SessionForm key={page==='edit'?selected.id:cloudDraft?.id??'new'} userId={user.id} session={page === 'edit' ? selected : null} cloudDraft={page==='add'?cloudDraft:null} spots={spots} initialDate={date} onSaved={saved} onCancel={() => navigate('journal')} persist={data.persist} conditionApi={data.conditions} spotSearch={data.spotSearch}/> :
       page === 'detail' && selected ? <SessionDetail session={selected} busy={busy} onEdit={()=>setPage('edit')} onDelete={remove} onReturn={returnToCalendar}/> :
       <section><div className="toolbar"><h2>서핑 기록</h2><div className="segments" aria-label="보기">{[['calendar','캘린더'],['list','목록']].map(([key,label]) => <button key={key} aria-pressed={view === key} onClick={() => setView(key)}>{label}</button>)}</div></div>
+        <CloudDraftList userId={user.id} onOpen={openDraft}/>
         {view==='list' ? <JournalFilters spots={recorded} boards={boards} spot={activeFilter} board={boardFilter} sort={sort} onSpot={setFilter} onBoard={setBoardFilter} onSort={setSort}/> :
           <SpotFilter spots={recorded} value={activeFilter} onChange={setFilter}/>}
         {loading ? <p role="status">기록 불러오는 중...</p> : loadError ? null : view === 'list' ? <Rows sessions={listed} open={open} /> : <>

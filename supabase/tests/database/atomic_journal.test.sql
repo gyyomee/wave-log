@@ -62,6 +62,6 @@ select throws_ok($$select pg_temp.journal(1,1,true,'first','{"wave_height":1,"ma
 reset role;
 select lives_ok($$select public.assert_account_deletion_dependencies()$$,'Revised account-deletion dependency audit passes');
 delete from auth.users where id='13130000-0000-4000-8000-000000000001';
-select is((select count(*) from journal_mutation_receipts),0::bigint,'Receipts cascade with owner');
+select is((select count(*) from journal_mutation_receipts where user_id='13130000-0000-4000-8000-000000000001'),0::bigint,'Receipts cascade with owner');
 select * from finish();
 rollback;

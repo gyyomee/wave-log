@@ -2,7 +2,7 @@
 .notes-introduction { margin-bottom: 20px; }
 .note-section { padding: 16px 0; border-top: 1px solid var(--border); min-width: 0; }
 .note-section-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
-.journal-content .note-section h3 { font-family: var(--font-ui); font-size: 18px; font-weight: 600; margin: 0; }
+.journal-content .note-section h3 { margin: 0; }
 .note-create { display: grid; gap: 8px; margin: 8px 0 12px; }
 .surf-notes label { display: grid; gap: 8px; min-width: 0; }
 .surf-notes textarea { width: 100%; min-height: 92px; resize: vertical; line-height: 1.7; }

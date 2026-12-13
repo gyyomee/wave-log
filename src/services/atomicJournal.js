@@ -21,7 +21,7 @@ export function saveAtomicJournal(userId,args){
   return execute(async()=>{
     const auth=await authenticatedClient()
     if(auth.userId!==userId)throw new DataAccessError('Account changed.','AUTH_CHANGED')
-    const response=await result(auth.client.rpc('save_surf_journal',args))
+    const response=await result(auth.client.rpc(args.p_draft_id?'finalize_journal_draft':'save_surf_journal',args))
     mutationRow(response,{request_id:args.p_request_id},'request_id')
     if(typeof response.replayed!=='boolean')throw new DataAccessError('Journal write not confirmed.','MUTATION_UNCONFIRMED')
     const session=mutationRow(response.session,{id:args.p_session_id,user_id:userId})
@@ -38,5 +38,5 @@ export function saveAtomicJournal(userId,args){
 export function journalWriteRejected(error){
   const code=error?.code??''
   return /^(22|23)[0-9A-Z]{3}$/.test(code) ||
-    ['42501','PWL01','PWL02','PWL03','PGRST202','42883'].includes(code)
+    ['42501','PWL01','PWL02','PWL03','PWL04','PWL05','PGRST202','42883'].includes(code)
 }

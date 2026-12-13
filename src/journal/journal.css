@@ -16,6 +16,11 @@
 .segments, .actions { display: flex; gap: 8px; }
 .spot-filter { display: flex; align-items: center; gap: 12px; margin-bottom: 24px; }
 .spot-filter select { max-width: 75%; }
+.journal-drafts { margin-bottom: 16px; }
+.journal-drafts summary { cursor: pointer; width: fit-content; }
+.journal-drafts ul { padding: 0; margin: 8px 0; list-style: none; }
+.journal-drafts li { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 6px 0; border-top: 1px solid var(--border); }
+.journal-drafts li button { min-height: 44px; overflow-wrap: anywhere; max-width: 100%; }
 .month-nav { justify-content: center; gap: 24px; }
 .calendar { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; margin-bottom: 24px; }
 .calendar .weekday { text-align: center; padding: 8px 0; font-size: 13px; color: var(--text-muted); }
