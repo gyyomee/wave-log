@@ -11,7 +11,8 @@ import JournalHeader from '../components/JournalHeader'
 import Icon from '../components/Icon'
 import {useJournalScroll} from './useJournalScroll'
 import { getConditions } from '../services/sessionConditions'
-import { boardNames, nameKey } from './suggestions'
+import { boardNames } from './suggestions'
+import JournalFilters, {SpotFilter,listJournalSessions} from './JournalFilters'
 import { recordedSpots, recordedSpotSelection } from './recordedSpots'
 import { seoulParts, shiftMonth } from './dates'
 import { sessionParts, calendarDate } from '../lib/timezones'
@@ -101,7 +102,7 @@ export default function Journal() {
   const recordState=recordRouteState(page,loading,loadError,selected)
   const visible = sessions.filter(s => !activeFilter || s.spot_id === activeFilter)
   const boards = boardNames(sessions)
-  const listed = visible.filter(s => !boardFilter || nameKey(s.board_name) === boardFilter).slice().sort((a,b) => (sort === 'board' ? nameKey(a.board_name).localeCompare(nameKey(b.board_name), 'ko') : 0) || Date.parse(b.started_at) - Date.parse(a.started_at))
+  const listed = view==='list'?listJournalSessions(sessions,activeFilter,boardFilter,sort):[]
   const daily = visible.filter(s => calendarDate(s) === date)
   function move(delta) { const next = shiftMonth(month, delta); setMonth(next); setDate(next + '-01') }
   return <div className="journal-shell">
@@ -120,8 +121,8 @@ export default function Journal() {
       page === 'add' || page === 'edit' ? loading ? <p role="status">스팟 불러오는 중...</p> : <SessionForm key={selected?.id || 'new'} session={page === 'edit' ? selected : null} spots={spots} boards={boards} initialDate={date} onSpot={s => setSpots(old => [...old.filter(x => x.id !== s.id),s])} onSaved={saved} onCancel={() => navigate('journal')} /> :
       page === 'detail' && selected ? <SessionDetail session={selected} busy={busy} onEdit={()=>setPage('edit')} onDelete={remove} onReturn={returnToCalendar}/> :
       <section><div className="toolbar"><h2>서핑 기록</h2><div className="segments" aria-label="보기">{[['calendar','캘린더'],['list','목록']].map(([key,label]) => <button key={key} aria-pressed={view === key} onClick={() => setView(key)}>{label}</button>)}</div></div>
-        <label className="spot-filter">스팟<select value={activeFilter} onChange={e => setFilter(e.target.value)}><option value="">전체 스팟</option>{recorded.map(s => <option key={s.id} value={s.id}>{s.label}</option>)}</select></label>
-        {view === 'list' && <div className="board-filters"><label>서핑보드<select value={boardFilter} onChange={e => setBoardFilter(e.target.value)}><option value="">전체</option>{boards.map(b => <option key={nameKey(b)} value={nameKey(b)}>{b}</option>)}</select></label><label>정렬<select value={sort} onChange={e => setSort(e.target.value)}><option value="date">최신순</option><option value="board">서핑보드순</option></select></label></div>}
+        {view==='list' ? <JournalFilters spots={recorded} boards={boards} spot={activeFilter} board={boardFilter} sort={sort} onSpot={setFilter} onBoard={setBoardFilter} onSort={setSort}/> :
+          <SpotFilter spots={recorded} value={activeFilter} onChange={setFilter}/>}
         {loading ? <p role="status">기록 불러오는 중...</p> : loadError ? null : view === 'list' ? <Rows sessions={listed} open={open} /> : <>
           <div className="toolbar month-nav"><button title="이전 달" aria-label="이전 달" onClick={() => move(-1)}><Icon name="left"/></button><h3>{month.replace('-', '년 ')}월</h3><button title="다음 달" aria-label="다음 달" onClick={() => move(1)}><Icon name="right"/></button></div>
           <CalendarView month={month} sessions={visible} date={date} today={today} onDateChange={setDate} />

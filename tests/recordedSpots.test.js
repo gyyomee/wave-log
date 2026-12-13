@@ -76,7 +76,9 @@ test('calendar renders the Korean heading and keeps native selection, full spot 
     assert.match(source,/\[spots,sessions,user.id\]/)
     assert.match(source,/setFilter\(activeFilter\)/)
     assert.match(source,/<SessionForm[^\n]*spots={spots}/)
-    assert.match(source,/recorded.map\(s => <option key={s.id} value={s.id}>{s.label}/)
+    assert.match(source,/<JournalFilters spots={recorded}/)
+    assert.match(source,/<SpotFilter spots={recorded}/)
+    assert.match(readFileSync('src/journal/JournalFilters.jsx','utf8'),/spots.map\(s=><option key={s.id} value={s.id}>{s.label}/)
     assert.match(readFileSync('src/App.jsx','utf8'),/<Journal key={user.id}/)
   }finally{await server.close()}
 })

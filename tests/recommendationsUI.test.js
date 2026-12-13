@@ -35,14 +35,18 @@ test('compact forecast separates general assessment from expanded details and di
       {sampled_at:'2026-11-23T00:00:00Z',time:'09:00',wave_height:1,wave_period:9,wind_speed_kn:10,wind_direction:90,swell_direction:0},
       {sampled_at:'2026-11-23T03:00:00Z',time:'12:00',wave_height:null,wave_period:null,wind_speed_kn:0},
     ]
-    const rows=assessedSlots(samples,samples)
+    const location={latitude:0,longitude:0}
+    const coast={status:'estimated',coordinates:location,source:{name:'OSM'},seawardBearing:90,scoringEligible:false}
+    const rows=assessedSlots(samples,samples,location,coast)
     rows[0].personal={preference:'high'}
     rows[0].environment={...rows[0].environment,status:'poor',label:'불리'}
     const render=unit=>renderToStaticMarkup(React.createElement(PreferencesContext.Provider,{value:{unit}},React.createElement(ForecastConditions,{rows,selected:rows[0].sampled_at,date:'2026-11-23',timezone:'Asia/Seoul'})))
     assert.match(render('kts'),/10 kts/);assert.match(render('m/s'),/5.1 m\/s/)
     assert.equal((render('kts').match(/<circle/g)||[]).length,1)
     assert.doesNotMatch(render('kts'),/<line |NaN|Infinity|평균 풍속|풍속 집계/)
-    for(const text of ['평가 정보 부족','일반 환경 평가','너울 · 풍파','수온','기온','90°','0 kts'])assert.ok(render('kts').includes(text),text)
+    for(const text of ['평가 정보 부족','일반 환경 평가','너울 · 풍파','수온','기온','90°','0 kts','온쇼어 추정','추정 방향은 환경 점수에 반영하지 않습니다.','실제 해변 노출을 뜻하지 않습니다.'])assert.ok(render('kts').includes(text),text)
+    assert.match(render('m/s'),/온쇼어 추정/)
+    assert.equal((render('kts').match(/온쇼어 추정/g)||[]).length,1)
     assert.match(render('kts'),/<table class="forecast-table">/)
     assert.match(render('kts'),/환경 불리<\/strong><small class="forecast-preference">내 선호도 높음/)
     assert.match(render('kts'),/내 선호도 분석 부족/)

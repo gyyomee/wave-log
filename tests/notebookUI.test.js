@@ -143,17 +143,14 @@ test("completion status and actions remain present independently of content edit
     await server.close();
   }
 });
-test("notebook layout preserves the bounded shell and switches from stacked sections to two desktop columns", () => {
+test("notebook layout stacks both sections at every width inside the bounded shell", () => {
   const css = readFileSync("src/notes/notes.css", "utf8"),
     parent = readFileSync("src/journal/journal.css", "utf8");
   assert.match(
     css,
     /\.note-sections\s*\{[^}]*grid-template-columns: minmax\(0,1fr\)/,
   );
-  assert.match(
-    css,
-    /@media\(min-width: 900px\)[\s\S]*grid-template-columns: repeat\(2,minmax\(0,1fr\)\)/,
-  );
+  assert.doesNotMatch(css, /\.note-sections\s*\{[^}]*grid-template-columns:\s*repeat/);
   assert.match(parent, /\.journal-shell\s*\{[^}]*max-width: 1120px/);
   assert.match(parent, /\.mypage-menu\s*\{[^}]*width: 100%/);
   assert.doesNotMatch(css, /\border\s*:/);

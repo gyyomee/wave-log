@@ -58,8 +58,13 @@ function PersonalResults({rows,selected,onSelect,location,sessions,userId,now,lo
       {range.error && <p className="condition-note">{range.error}</p>}
       {loading?<p role="status">개인 기록을 불러오는 중입니다.</p>:error || !result?<p>개인 기록을 분석하지 못했습니다. 일반 예보는 계속 볼 수 있습니다.</p>:<>
         <p><strong>내 선호도 {preferenceLabels[result.preference]}</strong></p>
+        {result.preference==='insufficient' && <p className="condition-note">이 시각의 파고 {formatSaved(row.wave_height,' m')} · 주기 {formatSaved(row.wave_period,' s')}</p>}
         <ul className="forecast-preference-reasons">{preferenceReasons(result).map(reason=><li key={reason}>{reason}</li>)}</ul>
         <small>전체 일지 {history.counts.total}개 · 분석 가능 {history.counts.valid}개{result.estimate.boardMode && ' · 선호 추정에 선택한 보드 기록 '+(result.estimate.local.count+result.estimate.global.count)+'개 사용'}</small>
+        {result.preference==='insufficient' && result.matchCounts.total>0 && <details>
+          <summary>분석 기준 보기</summary>
+          <p className="condition-note">관련 기록 {result.estimate.evidence.count} / {result.diagnostics.minimum.count}개 · 유효 표본 {result.estimate.evidence.effective.toFixed(2)} / {result.diagnostics.minimum.effective} · 가중치 합계 {result.estimate.evidence.mass.toFixed(2)} / {result.diagnostics.minimum.mass}</p>
+        </details>}
         {result.average!=null && <p className="condition-note">유사 기록 전체의 실제 평균 평점 {result.average.toLocaleString('ko-KR',{maximumFractionDigits:2})}/5{result.estimate.rating!=null && ' · 가중 선호 추정 '+result.estimate.rating.toLocaleString('ko-KR',{maximumFractionDigits:2})+'/5'}</p>}
         {result.estimate.global.count>0 && <p className="condition-note">다른 스팟의 해상 모델 수치가 같아도 실제 파도는 다를 수 있습니다.</p>}
         {result.estimate.boardFallback && <p className="condition-note">선택한 보드로 탄 유사 기록이 적어 전체 보드 기록을 사용했습니다.</p>}

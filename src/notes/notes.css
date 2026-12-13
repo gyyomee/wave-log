@@ -35,6 +35,3 @@
 .surf-note .note-actions { grid-column: 4; grid-row: 1; }
 .surf-note .actions { justify-content: flex-end; gap: 4px; }
 .surf-notes .actions button { min-height: 44px; padding: 6px 10px; font-size: 13px; }
-@media(min-width: 900px) {
-  .note-sections { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 32px; }
-}

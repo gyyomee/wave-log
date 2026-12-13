@@ -5,6 +5,8 @@ import JournalHeader from '../../src/components/JournalHeader'
 import MyPage from '../../src/preferences/MyPage'
 import SurfNotes from '../../src/notes/SurfNotes'
 import Statistics from '../../src/journal/Statistics'
+import JournalFilters,{listJournalSessions} from '../../src/journal/JournalFilters'
+import {boardNames} from '../../src/journal/suggestions'
 import '../../src/styles.css'
 import '../../src/journal/journal.css'
 
@@ -35,10 +37,14 @@ const spots=[{id:'test',name:longName,country_code:'ID',timezone:'Asia/Makassar'
 const sessions=Array.from({length:3},(_,i)=>({id:'s'+i,spot_id:'test',spot:spots[0],session_timezone:'Asia/Makassar',started_at:'2026-12-0'+(i+1)+'T00:00:00Z',ended_at:'2026-12-0'+(i+1)+'T02:30:00Z',board_name:'길고 공백없는보드이름'.repeat(14),overall_rating:4,wave_rating:i+3,crowd_level:2,conditions:{wind_speed:10,manual_fields:['wind_speed']}}))
 function Fixture(){
  const [page,setPage]=useState('account')
+ const [spot,setSpot]=useState(''),[board,setBoard]=useState(''),[sort,setSort]=useState('date')
  return <div className="journal-shell"><JournalHeader/><nav className="journal-nav" aria-label="메인 메뉴">{[['journal','캘린더'],['recommendations','파도 예보'],['account','마이페이지']].map(([key,label])=><button key={key} onClick={()=>setPage(key)} aria-current={key==='account'&&['account','notes','statistics'].includes(page)?'page':undefined}>{label}</button>)}</nav><main className="journal-content"><p className="condition-note">격리된 가상 자료 · 운영 데이터와 연결되지 않음 · 노트 생성 요청 {calls}회</p>
  <div hidden={page!=='notes'}><SurfNotes userId="fixture" api={api}/></div>
  {page==='account'?<MyPage nickname="검증용 서퍼" onNotes={()=>setPage('notes')} onStatistics={()=>setPage('statistics')}/>:
- page==='statistics'?<Statistics sessions={sessions} spots={spots}/>:page==='notes'?null:<p>검증용 화면</p>}
+ page==='statistics'?<Statistics sessions={sessions} spots={spots}/>:page==='notes'?null:page==='journal'?<>
+   <JournalFilters spots={spots.map(s=>({...s,label:s.name}))} boards={boardNames(sessions)} spot={spot} board={board} sort={sort} onSpot={setSpot} onBoard={setBoard} onSort={setSort}/>
+   <output>{listJournalSessions(sessions,spot,board,sort).length}개 기록</output>
+ </>:<p>검증용 화면</p>}
  </main></div>
 }
 createRoot(document.getElementById('root')).render(<Fixture/>)

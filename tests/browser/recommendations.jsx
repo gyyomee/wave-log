@@ -29,9 +29,10 @@ const rangeApi={
   },
 }
 const search=async(query,provider)=>[{
-  id:provider,external:true,name:provider==='kakao'?'검색한 국내 해변':'검색한 해외 해변',region:query,
-  latitude:provider==='kakao'?38.12345:21.27123,longitude:provider==='kakao'?128.12345:-157.82654,
-  timezone:provider==='kakao'?'Asia/Seoul':'Pacific/Honolulu',search_provider:provider,
+  id:provider,external:true,name:provider==='kakao'?'검색한 국내 해변':query.includes('사방')?'사방 해변':'검색한 해외 해변',region:query,
+  latitude:provider==='kakao'?38.12345:query.includes('사방')?15.762022:21.27123,
+  longitude:provider==='kakao'?128.12345:query.includes('사방')?121.568156:-157.82654,
+  timezone:provider==='kakao'?'Asia/Seoul':query.includes('사방')?'Asia/Manila':'Pacific/Honolulu',search_provider:provider,
 }]
 function Fixture() {
   const [unit,setUnit]=useState('kts'),[fail,setFail]=useState(false),[loads,setLoads]=useState(0),[saved,setSaved]=useState(false),[settings,setSettings]=useState(false),[historyError,setHistoryError]=useState(false),[opened,setOpened]=useState('')
@@ -39,10 +40,10 @@ function Fixture() {
     const load=async spot=>{
     setLoads(n=>n+1)
     if(fail) throw new Error('테스트 예보 오류')
-    const timezone=spot.timezone||'Asia/Seoul',today=localParts(Date.now(),timezone).date,start=Date.parse(today+'T00:00:00'+(timezone==='Asia/Seoul'?'+09:00':'-10:00'))
+    const timezone=spot.timezone||'Asia/Seoul',today=localParts(Date.now(),timezone).date,start=Date.parse(today+'T00:00:00'+(timezone==='Asia/Seoul'?'+09:00':timezone==='Asia/Manila'?'+08:00':'-10:00'))
     return {timezone,fetchedAt:new Date().toISOString(),errors:[],hourly:Array.from({length:168},(_,i)=>({
       sampled_at:new Date(start+i*3600000).toISOString(),wave_height:i%2===0?1:3,wave_period:i%2===0?9:3,
-      wind_speed_kn:10,wind_gust_kn:15,wind_direction:0,swell_height:1,swell_period:9,swell_direction:0,wind_wave_height:.4,water_temperature:null,air_temperature:16,
+      wind_speed_kn:10,wind_gust_kn:15,wind_direction:i%3===0?60:i%3===1?240:0,swell_height:1,swell_period:9,swell_direction:0,wind_wave_height:.4,water_temperature:null,air_temperature:16,
     }))}
     }
     return {load,loadTransient:load}

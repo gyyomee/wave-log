@@ -75,7 +75,14 @@ function summarize(evidence) {
   const mass=evidence.reduce((sum,x)=>sum+x.weight,0),squares=evidence.reduce((sum,x)=>sum+x.weight**2,0)
   return {count:evidence.length,mass,effective:squares?mass**2/squares:0,rating:mass?evidence.reduce((sum,x)=>sum+x.sample.rating*x.weight,0)/mass:null}
 }
-const adequate=(data,c)=>data.count>=c.minCount && data.effective>=c.minEffective && data.mass>=c.minMass
+function evidenceGaps(data,config) {
+  const gaps=[]
+  if(data.count<config.minCount)gaps.push('too_few_matches')
+  if(data.effective<config.minEffective)gaps.push('low_effective_sample')
+  if(data.mass<config.minMass)gaps.push('low_weight')
+  return gaps
+}
+const adequate=(data,config)=>!evidenceGaps(data,config).length
 export function estimatePreference(evidence,board='',config=progressiveConfig) {
   const key=nameKey(board),subset=key?evidence.filter(x=>x.sample.boardKey===key):[]
   const useBoard=!!key&&adequate(summarize(subset),config)
@@ -83,8 +90,11 @@ export function estimatePreference(evidence,board='',config=progressiveConfig) {
   const local=summarize(used.filter(x=>x.local)),global=summarize(used.filter(x=>!x.local))
   const both=local.count>0&&global.count>0
   const localWeight=both?local.mass/(local.mass+Math.min(config.localK,global.mass)):local.count?1:0
-  const rating=!adequate(summarize(used),config)?null:both?local.rating*localWeight+global.rating*(1-localWeight):local.rating??global.rating
+  const evidenceSummary=summarize(used)
+  const gaps=evidenceGaps(evidenceSummary,config)
+  const rating=gaps.length?null:both?local.rating*localWeight+global.rating*(1-localWeight):local.rating??global.rating
   return {rating,local,global,localWeight,localAdequate:adequate(local,config),boardMode:useBoard,boardFallback:!!key&&!useBoard,
+    evidence:{count:evidenceSummary.count,mass:evidenceSummary.mass,effective:evidenceSummary.effective},gaps,
     disagreement:used.some(x=>x.sample.rating>=4)&&used.some(x=>x.sample.rating<=2),
     windCompared:used.filter(x=>x.windCompared).length}
 }
@@ -102,7 +112,7 @@ export function similarSessions(evidence,limit=4) {
   return best
 }
 export const preferenceLabels={high:'높음',moderate:'보통',low:'낮음',insufficient:'분석 부족'}
-export function personalAssessment(forecast,location,samples,{now,board='',range,config=progressiveConfig}) {
+export function personalAssessment(forecast,location,samples,{now,board='',range,config=progressiveConfig,historyCounts}){
   const evidence=retrieveComparisons(forecast,location,samples,now,config)
   const estimate=estimatePreference(evidence,board,config),explicit=compareWaveRange(forecast.wave_height,range)
   const preference=estimate.rating==null?'insufficient':estimate.rating>=config.likeAt?'high':estimate.rating<=config.dislikeAt?'low':'moderate'
@@ -110,27 +120,35 @@ export function personalAssessment(forecast,location,samples,{now,board='',range
   const sameSpot=evidence.filter(item=>item.local).length
   const matchCounts={total:evidence.length,sameSpot,crossSpot:evidence.length-sameSpot}
   const average=evidence.length?evidence.reduce((sum,item)=>sum+item.sample.rating,0)/evidence.length:null
-  return {explicit,preference,conflict,estimate,matchCounts,average,waveComparable:waveReady(forecast),matches:similarSessions(evidence)}
+  const codes=preference!=='insufficient'?[]:!waveReady(forecast)?['forecast_conditions_missing']:
+    !samples.length?(historyCounts?.incompatible?['history_conditions_unavailable']:['no_eligible_history']):
+      !evidence.length?['no_relevant_matches']:estimate.gaps
+  const diagnostics={codes,eligibleCount:samples.length,minimum:{count:config.minCount,effective:config.minEffective,mass:config.minMass}}
+  return {explicit,preference,conflict,estimate,matchCounts,average,diagnostics,matches:similarSessions(evidence)}
 }
 export function preferenceConflict(explicit,preference) {
   return explicit==='outside'&&preference==='high' || explicit==='inside'&&preference==='low'
 }
 export function preferenceReasons(result) {
-  if(!result.waveComparable)return ['이 시각의 파고 또는 주기 예보가 없어 과거 평점과 비교할 수 없습니다.']
-  if(!result.matchCounts.total)return ['파고와 주기가 충분히 비슷한 기록을 찾지 못했습니다.']
-  const {estimate,preference}=result
+  const {estimate,preference,diagnostics}=result
+  if(preference==='insufficient')return diagnostics.codes.map(code=>({
+    forecast_conditions_missing:'이 시각의 파고 또는 주기 정보가 없거나 유효하지 않아 분석할 수 없습니다.',
+    history_conditions_unavailable:'평가를 남긴 기록이 있지만 예보와 비교할 수 있는 저장 파고·주기가 없거나 기록을 사용할 수 없습니다.',
+    no_eligible_history:'예보와 비교할 수 있는 과거 기록이 없습니다. 직접 입력하거나 확인한 파도 평점이 필요합니다.',
+    no_relevant_matches:'이 시각의 예보 조건과 비교할 만큼 비슷한 기록이 없습니다.',
+    too_few_matches:'비교 가능한 기록은 '+estimate.evidence.count+'개이며, 분석에는 최소 '+diagnostics.minimum.count+'개가 필요합니다.',
+    low_effective_sample:'일부 기록에 비교 근거가 집중되어 선호도를 판단하기 어렵습니다.',
+    low_weight:'비슷한 기록은 있지만 조건의 차이, 풍속 정보 부족, 기록이 지난 기간 등을 고려한 비교 근거가 부족합니다.',
+  })[code])
   const reasons=[{
     high:'파고와 주기가 함께 비슷한 기록에서 파도 평점이 대체로 높았습니다.',
     moderate:'파고와 주기가 함께 비슷한 기록의 가중 평점은 중간 범위였습니다.',
     low:'파고와 주기가 함께 비슷한 기록에서 파도 평점이 대체로 낮았습니다.',
-    insufficient:'비슷한 기록은 있으나 등급을 추정할 만큼 관련 표본이 충분하지 않습니다.',
   }[preference]]
   if(estimate.disagreement)reasons.push('비슷한 조건에 4~5점과 1~2점 기록이 모두 있어 과거 평가가 엇갈립니다.')
   if(estimate.windCompared>0)reasons.push('양쪽 풍속을 확인할 수 있는 '+estimate.windCompared+'개 기록은 풍속 차이도 비교했습니다.')
   else reasons.push('비교할 수 있는 풍속 쌍이 없어 파고와 주기로만 비교했습니다.')
-  if(estimate.global.count>0)reasons.push(estimate.rating==null
-    ? '다른 스팟에서도 비슷한 기록을 찾았지만 선호도를 추정할 만큼 충분하지 않습니다.'
-    : !estimate.localAdequate
+  if(estimate.global.count>0)reasons.push(!estimate.localAdequate
       ? '해당 스팟의 기록이 부족해 다른 해변에서의 서핑 경험을 함께 반영했습니다.'
       : '같은 스팟과 다른 스팟의 기록을 중복 없이 반영했습니다.')
   return reasons

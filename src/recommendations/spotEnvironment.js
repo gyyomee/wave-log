@@ -42,8 +42,9 @@ export function spotFactors(row,meta) {
     ? meta.swellExposure.sectors.filter(sector=>angle(sector?.start)&&angle(sector?.end)):null
   function swellComponent(direction,height,period){
     const bearing=fromBearing(direction,'FROM')
-    if(bearing==null || !Number.isFinite(height)||height<=0||!Number.isFinite(period)||period<=0)return null
-    return {approach:directionSeparation(bearing,meta.seawardBearing),height,period,
+    if(bearing==null || height===0)return null
+    return {approach:directionSeparation(bearing,meta.seawardBearing),
+      height:Number.isFinite(height)&&height>0?height:null,period:Number.isFinite(period)&&period>0?period:null,
       exposure:sectors?.length?(sectors.some(sector=>inSector(bearing,sector))?'in-sector':'outside-sector'):'unknown'}
   }
   const swell={primary:swellComponent(row.swell_direction,row.swell_height,row.swell_period),

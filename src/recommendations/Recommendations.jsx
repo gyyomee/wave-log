@@ -7,14 +7,17 @@ import {transientLocation,forecastPin} from './forecastLocation.js'
 import {assessedSlots,ForecastConditions} from './ForecastConditions'
 import PersonalForecast from './PersonalForecast'
 import {personalSamples,personalAssessment} from './progressive.js'
+import {coastClient,observeCoast} from './coastData.js'
+import {verifiedSpot} from './spotEnvironment.js'
 import './recommendations.css'
 
-export default function Recommendations({sessions,spots,userId,client,loading=false,error='',search,onOpenSession,rangeApi}) {
+export default function Recommendations({sessions,spots,userId,client,loading=false,error='',search,onOpenSession,rangeApi,geo=coastClient}) {
   const locations=useMemo(()=>journalLocations(sessions,spots,userId),[sessions,spots,userId])
   const [selected,setSelected]=useState(null),[query,setQuery]=useState(''),[day,setDay]=useState(0)
   const [refresh,setRefresh]=useState(0),[state,setState]=useState(null)
   const [chosenTime,setChosenTime]=useState(null)
   const [board,setBoard]=useState(''),[analysisOpen,setAnalysisOpen]=useState(false)
+  const [geography,setGeography]=useState(null)
   const handledRefresh=useRef(0)
   const target=selected?.transient || locations.find(l=>l.key===selected?.saved) || (!selected?locations.find(l=>l.available):null)
   useEffect(()=>{
@@ -28,6 +31,10 @@ export default function Recommendations({sessions,spots,userId,client,loading=fa
       error=>{if(current)setState(previous=>({target,data:previous?.data,error:error.message,loading:false}))})
     return()=>{current=false}
   },[client,target,refresh,userId])
+  useEffect(()=>{
+    if(!target?.available || verifiedSpot(target))return
+    return observeCoast(geo,target,result=>setGeography({target,result}))
+  },[geo,target])
   function choose(spot) {
     setSelected({transient:transientLocation(spot)})
     setQuery(spot.name);setDay(0)
@@ -37,12 +44,13 @@ export default function Recommendations({sessions,spots,userId,client,loading=fa
   const minute=Math.floor(now/60000)*60000
   const days=data?forecastDays(now,data.timezone):null
   const date=days?.[day]
-  const baseRows=useMemo(()=>data?assessedSlots(upcomingSlots(data.hourly,data.timezone,minute).filter(row=>row.date===date),data.hourly,target):[],[data,minute,date,target])
+  const coast=geography?.target===target?geography?.result:undefined
+  const baseRows=useMemo(()=>data?assessedSlots(upcomingSlots(data.hourly,data.timezone,minute).filter(row=>row.date===date),data.hourly,target,coast):[],[data,minute,date,target,coast])
   const analysis=useMemo(()=>{
     if(!data || loading || error)return null
     try {
       const history=personalSamples(sessions,userId,minute)
-      return {history,rows:baseRows.map(row=>({...row,personal:personalAssessment(row,target,history.samples,{now:minute,board})}))}
+      return {history,rows:baseRows.map(row=>({...row,personal:personalAssessment(row,target,history.samples,{now:minute,board,historyCounts:history.counts})}))}
     }catch{return null}
   },[data,loading,error,sessions,userId,minute,baseRows,target,board])
   const rows=analysis?.rows??baseRows
@@ -71,5 +79,6 @@ export default function Recommendations({sessions,spots,userId,client,loading=fa
     </>}
     <p className="condition-note">예보는 선택한 위치의 인근 모델 격자 값이며 실제 쇄파 높이나 안전을 보장하지 않습니다. 조석·현장 정보와 입수 가능 여부는 별도로 확인하세요.</p>
     <p className="forecast-attribution">예보 제공: <a href="https://open-meteo.com/" target="_blank" rel="noreferrer">Open-Meteo</a> · <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noreferrer">CC BY 4.0</a> · 국내 검색: <a href="https://map.kakao.com/" target="_blank" rel="noreferrer">카카오맵</a></p>
+    {data && coast?.source && <p className="forecast-attribution">해안선 데이터: © <a href={coast.source.url} target="_blank" rel="noreferrer">{coast.source.name}</a> · <a href={import.meta.env.BASE_URL+'coastline/LICENSE.md'}>ODbL 1.0</a></p>}
   </section>
 }

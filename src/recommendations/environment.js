@@ -2,7 +2,7 @@ import {directionSeparation,spotFactors,verifiedSpot} from './spotEnvironment.js
 export {directionSeparation} from './spotEnvironment.js'
 // Versioned generic heuristics, not calibrated surf quality or safety limits.
 export const environmentConfig=Object.freeze({
-  version:'13.0',weights:{wind:0.40,wave:0.50,composition:0.10},
+  version:'13.1',weights:{wind:0.40,wave:0.50,composition:0.10},
   wind:[[0,1],[5,1],[10,.76],[15,.46],[20,.2],[30,0]],
   gust:[[0,1],[12,1],[20,.64],[27,.35],[35,.08],[45,0]],
   height:[[0,0],[.25,.1],[.6,.85],[1.6,1],[2.4,.65],[3.5,.2],[5,0]],
@@ -12,7 +12,7 @@ export const environmentConfig=Object.freeze({
   flat:.25,large:3.5,highEnergy:110,strongWind:20,highGust:27,
   mixedAngle:45,mixedHeightRatio:.35,mixedStrengthRatio:.20,
   windWaveShare:.4,swellShare:.7,good:.72,fair:.45,
-  onshorePenalty:.14,onshoreSpeedScale:18,
+  onshorePenalty:.14,estimatedOnshorePenalty:.04,onshoreSpeedScale:18,
 })
 const valid=(v,max,min=0)=>typeof v==='number' && Number.isFinite(v) && v>=min && v<=max
 const value=(v,max,min)=>valid(v,max,min)?v:null
@@ -64,13 +64,19 @@ export const environmentReasons={
   wind_calm:'지속풍이 약해 방향을 분류하지 않습니다.',
   wind_direction_unknown:'이 시각에는 해안 기준 풍향을 확인할 수 없습니다.',
 }
-export function assessEnvironment(row,{preceding=[],location=null,registry,config=environmentConfig}={}) {
+export function assessEnvironment(row,{preceding=[],location=null,registry,coast,config=environmentConfig}={}) {
   const features=environmentalFeatures(row,preceding,config)
   const {h,period,wind,gust,energyProxy,swellContribution,separation,heightRatio,strengthRatio,priorMean}=features
   const windAvailable=wind!=null,waveAvailable=h!=null&&period!=null
-  const meta=verifiedSpot(location,registry)
+  const verified=verifiedSpot(location,registry)
+  const estimate=coast?.status==='estimated' && coast.coordinates && coast.coordinates.latitude===location?.latitude &&
+    coast.coordinates.longitude===location?.longitude && Number.isFinite(coast.seawardBearing) &&
+    coast.seawardBearing>=0 && coast.seawardBearing<360 && coast.source
+    ? coast : null
+  const meta=verified??estimate
   const spot=spotFactors(row,meta)
-  const onshore=spot.wind?.kind==='onshore'?config.onshorePenalty*(1-spot.wind.angle/45)*Math.min(1,wind/config.onshoreSpeedScale):0
+  const maxOnshore=verified?config.onshorePenalty:estimate?.scoringEligible?(config.estimatedOnshorePenalty??0):0
+  const onshore=spot.wind?.kind==='onshore'?maxOnshore*(1-spot.wind.angle/45)*Math.min(1,wind/config.onshoreSpeedScale):0
   const residual=windAvailable && wind<config.priorWarnAt && priorMean!=null && priorMean>=config.priorStrong
   const windScore=windAvailable?Math.max(0,Math.min(curve(wind,config.wind),gust==null?1:curve(gust,config.gust))-(residual?config.priorPenalty:0)-onshore):null
   const waveScore=waveAvailable?Math.min(curve(h,config.height)*curve(period,config.period),energyProxy==null?1:curve(energyProxy,config.energy)):null
@@ -78,7 +84,8 @@ export function assessEnvironment(row,{preceding=[],location=null,registry,confi
   const supported=Object.keys(scores).filter(k=>scores[k]!=null)
   const weight=supported.reduce((sum,k)=>sum+config.weights[k],0)
   const coverage={weight,core:{wind:windAvailable,wave:waveAvailable},gust:gust!=null,composition:swellContribution!=null,
-    precedingWind:priorMean!=null,orientationAvailable:!!meta,directionalAssessment:spot.wind!=null && spot.wind.kind!=='calm'}
+    precedingWind:priorMean!=null,orientationAvailable:!!meta,directionalAssessment:spot.wind!=null && spot.wind.kind!=='calm',
+    directionalScoringEligible:maxOnshore>0}
   const codes=[]
   if(!waveAvailable)codes.push('core_wave')
   if(!windAvailable)codes.push('core_wind')
@@ -102,5 +109,6 @@ export function assessEnvironment(row,{preceding=[],location=null,registry,confi
   if(score!=null && (flat || large || strong || gusty))score=Math.min(score,config.fair-.01)
   const status=score==null?'insufficient':score>=config.good?'good':score>=config.fair?'fair':'poor'
   return {version:config.version,status,label:{insufficient:'평가 정보 부족',good:'양호',fair:'보통',poor:'불리'}[status],
-    score,features,coverage,codes,spot,source:meta?.source.name??null}
+    score,features,coverage,codes,spot,source:meta?.source.name??null,
+    orientation:verified?{status:'verified',seawardBearing:verified.seawardBearing}:estimate??(coast?.status==='estimated'?null:coast)??{status:'unavailable'}}
 }

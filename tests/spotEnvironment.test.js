@@ -41,5 +41,30 @@ test('coast-relative swell is informational; sectors need independent evidence a
   assert.equal(observed.spot.swell.secondary.exposure,'outside-sector')
   assert.equal(observed.spot.tideScored,false)
   assert.equal(observed.score,unknown.score)
-  assert.equal(evaluate({swell_period:null}).spot.swell.primary,null)
+  assert.equal(evaluate({swell_period:null}).spot.swell.primary.period,null)
+  assert.equal(evaluate({swell_height:0}).spot.swell.primary,null)
+})
+test('estimated geometry is distinct from verified metadata, with stricter onshore-only scoring',()=>{
+  const coast={status:'estimated',coordinates:{latitude:0,longitude:0},source:{name:'coast'},seawardBearing:359,scoringEligible:true}
+  const apply=(input=row,opts={})=>assessEnvironment(input,{location,coast,...opts})
+  const base=assessEnvironment(row),estimated=apply(),override=apply(row,{registry:[spot]})
+  assert.equal(estimated.orientation.status,'estimated')
+  assert.equal(estimated.spot.wind.kind,'onshore')
+  assert.equal(estimated.spot.swell.primary.approach,5)
+  assert.equal(estimated.spot.swell.primary.exposure,'unknown')
+  assert.equal(override.orientation.status,'verified')
+  assert.ok(override.score<estimated.score)
+  assert.ok(Math.abs(base.score-estimated.score-.04*(8/18)*.4)<1e-10)
+  assert.equal(apply(row,{coast:{...coast,scoringEligible:false}}).score,base.score)
+  for(const input of [{...row,wind_direction:null},{...row,wind_speed_kn:null},{...row,wind_direction:179,wind_speed_kn:25},{...row,wind_gust_kn:32},{...row,wind_speed_kn:1}]){
+    const actual=apply(input),ordinary=assessEnvironment(input)
+    assert.equal(actual.status,ordinary.status)
+    assert.equal(actual.score,ordinary.score)
+  }
+  for(const bad of [{status:'ambiguous'},{status:'unavailable'},{...coast,coordinates:{latitude:1,longitude:0}}]){
+    const value=apply(row,{coast:bad})
+    assert.equal(value.score,base.score)
+    assert.equal(value.coverage.orientationAvailable,false)
+    assert.equal(value.spot.swell,null)
+  }
 })

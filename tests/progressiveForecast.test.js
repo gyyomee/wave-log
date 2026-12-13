@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {personalSamples,personalAssessment,comparableConditions,preferenceReasons,preferredSlots} from '../src/recommendations/progressive.js'
+import {personalSamples,personalAssessment,comparableConditions,preferenceReasons,preferredSlots,estimatePreference} from '../src/recommendations/progressive.js'
 import {forecastEvaluation} from '../src/recommendations/forecastEvaluation.js'
 import {assessEnvironment} from '../src/recommendations/environment.js'
 import {fromKnots} from '../src/lib/windUnits.js'
@@ -15,6 +15,28 @@ const session=(id,{rating=5,intent='modified',spotId='a',user='owner',height=1.1
 })
 const samples=rows=>personalSamples(rows,'owner',now).samples
 const estimate=(rows,forecast=calm,options={})=>personalAssessment(forecast,target,samples(rows),{now,...options})
+test('same-spot intervals explain real evidence gaps without confusing low with insufficient',()=>{
+  const history=Array.from({length:4},(_,i)=>session('low'+i,{rating:1}))
+  assert.equal(estimate(history).preference,'low')
+  assert.deepEqual(estimate(history).diagnostics.codes,[])
+  for(const [forecast,code] of [
+    [{...calm,wave_period:false},'forecast_conditions_missing'],
+    [{...calm,wind_speed_kn:40},'no_relevant_matches'],
+    [{...calm,wave_height:4},'no_relevant_matches'],
+  ])assert.deepEqual(estimate(history,forecast).diagnostics.codes,[code])
+  const sparse=estimate(history.slice(0,2))
+  assert.deepEqual(sparse.diagnostics.minimum,{count:4,effective:3,mass:1.5})
+  assert.equal(sparse.estimate.evidence.count,2)
+  assert.equal(sparse.matches.length,2)
+  assert.match(preferenceReasons(sparse)[0],/2개.*최소 4개/)
+  assert.equal(estimate([]).diagnostics.codes[0],'no_eligible_history')
+  assert.equal(estimate([session('missing',{height:null})],calm,{historyCounts:{incompatible:1}}).diagnostics.codes[0],'history_conditions_unavailable')
+  const weights=[1,.1,.1,.1]
+  const pooled=estimatePreference(weights.map((weight,i)=>({weight,local:i<2,sample:{rating:5}})))
+  assert.deepEqual(pooled.gaps,['low_effective_sample','low_weight'])
+  assert.ok(Math.abs(pooled.evidence.effective-(1.3**2/1.03))<1e-10)
+  assert.equal(pooled.rating,null)
+})
 test('history uses only owner, one representative saved sample per session and intentional ratings',()=>{
   const rows=[session('manual',{rating:1,intent:'confirmed',conditions:{api_values:{wave_height:{value:4}}}}),
     session('default',{rating:3,intent:'default'}),session('legacy',{intent:'legacy'}),session('foreign',{user:'other'}),
