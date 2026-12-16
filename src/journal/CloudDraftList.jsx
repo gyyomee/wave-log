@@ -2,7 +2,7 @@ import {useEffect,useRef,useState} from 'react'
 import {listCloudDrafts,openCloudDraft,deleteCloudDraft,cloudDraftError} from '../services/cloudJournalDrafts'
 import {remainingDraftTime} from './cloudDraftModel'
 
-export default function CloudDraftList({userId,onOpen}){
+export default function CloudDraftList({userId,onOpen,revision}){
   const [open,setOpen]=useState(false),[data,setData]=useState(null),[error,setError]=useState('')
   const [busy,setBusy]=useState(false),[,setTick]=useState(0)
   const latest=useRef(0),acting=useRef(false)
@@ -17,7 +17,7 @@ export default function CloudDraftList({userId,onOpen}){
     load()
     const timer=setInterval(()=>setTick(value=>value+1),15_000)
     return()=>{latest.current++;clearInterval(timer)}
-  },[open,userId])
+  },[open,userId,revision])
   async function act(draft,remove=false){
     if(acting.current)return
     if(remove&&!window.confirm('이 임시저장을 삭제할까요?'))return

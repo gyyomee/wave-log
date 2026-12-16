@@ -1,0 +1,14 @@
+{
+  "id": "./",
+  "name": "Wave Log",
+  "short_name": "Wave Log",
+  "lang": "ko",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#f4f9fa",
+  "theme_color": "#eaf5f8",
+  "icons": [
+    {"src": "./wave-log-icon.svg", "type": "image/svg+xml", "sizes": "any", "purpose": "any"}
+  ]
+}

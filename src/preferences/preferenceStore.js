@@ -9,6 +9,10 @@ export function createPreferenceStore({load,save}) {
     getSnapshot:()=>state,
     subscribe:listener=>{listeners.add(listener);return()=>listeners.delete(listener)},
     cancel:()=>{version++},
+    seed(data) {
+      if(!state.ready && !state.saving && isWindUnit(data?.wind_speed_unit))
+        publish({unit:data.wind_speed_unit,ready:true,loading:false})
+    },
     async load() {
       if(state.saving) return
       const ticket=++version

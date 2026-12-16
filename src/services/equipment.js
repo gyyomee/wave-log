@@ -5,8 +5,8 @@ export function equipmentName(value) {
   if(!name || name.length>200) throw new DataAccessError('장비 이름은 1~200자로 입력해 주세요.','INVALID_INPUT')
   return name
 }
-async function owned(expectedUserId) {
-  const auth=await authenticatedClient()
+async function owned(expectedUserId,pin=false) {
+  const auth=await authenticatedClient({pin})
   if(auth.userId!==expectedUserId) throw new DataAccessError('계정이 변경되었습니다. 다시 로그인해 주세요.','AUTH_CHANGED')
   return auth
 }
@@ -23,8 +23,9 @@ export function registerEquipment(userId,board,wetsuit) {
   return execute(async()=>{
     const p_board=cleanName(board) ? equipmentName(board) : null,p_wetsuit=cleanName(wetsuit) ? equipmentName(wetsuit) : null
     if(!p_board && !p_wetsuit) return []
-    const {client}=await owned(userId)
-    return equipmentMutationRows(await result(client.rpc('register_my_equipment',{p_board,p_wetsuit})),userId,p_board,p_wetsuit)
+    const {client,token}=await owned(userId,true)
+    const rpc=client.rpc('register_my_equipment',{p_board,p_wetsuit})
+    return equipmentMutationRows(await result(rpc.setHeader('Authorization','Bearer '+token)),userId,p_board,p_wetsuit)
   })
 }
 export function equipmentMutationRows(rows,userId,board,wetsuit) {

@@ -19,11 +19,15 @@ export async function stageJournalSpot(spots,selectedId,name,place,defaults,newI
 
 export function saveAtomicJournal(userId,args){
   return execute(async()=>{
-    const auth=await authenticatedClient()
+    const auth=await authenticatedClient({pin:true})
     if(auth.userId!==userId)throw new DataAccessError('Account changed.','AUTH_CHANGED')
-    const response=await result(auth.client.rpc(args.p_draft_id?'finalize_journal_draft':'save_surf_journal',args))
+    const rpc=auth.client.rpc(args.p_draft_id?'finalize_journal_draft':
+      Object.hasOwn(args,'p_expected_revision')?'save_surf_journal_v2':'save_surf_journal',args)
+    const response=await result(auth.token?rpc.setHeader('Authorization','Bearer '+auth.token):rpc)
     mutationRow(response,{request_id:args.p_request_id},'request_id')
     if(typeof response.replayed!=='boolean')throw new DataAccessError('Journal write not confirmed.','MUTATION_UNCONFIRMED')
+    if(response.deleted===true && response.replayed && response.session_id===args.p_session_id)
+      return {deleted:args.p_session_id,replayed:true}
     const session=mutationRow(response.session,{id:args.p_session_id,user_id:userId})
     const spot=mutationRow(response.spot,{id:session.spot_id,user_id:userId})
     if(!response.replayed && (session.spot_id!==args.p_session.spot_id || session.notes!==args.p_session.notes ||

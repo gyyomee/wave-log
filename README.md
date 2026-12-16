@@ -1,5 +1,7 @@
 # Phase 8.1/8.2: International Spots and Local Timezones
 
+오프라인 기록 준비와 동기화 복구는 [오프라인 사용 안내](docs/offline-journal.md)를 참고하세요.
+
 ## Changes and Data Safety
 
 Domestic search remains Kakao. International mode uses the official [Geoapify autocomplete and reverse-geocoding APIs](https://apidocs.geoapify.com/docs/geocoding/), through the existing authenticated `search-places` Edge Function. The frontend never receives the Geoapify or Kakao REST secret. Searches debounce 500ms and cache per authenticated user for five minutes. The proxy limits results to eight, query length to 80 characters, and searches to 30/minute/user per running instance. This in-memory limiter is a best-effort guard, not an account-wide billing quota. Check the provider dashboard's current free-tier allowance; no paid subscription is needed or created.

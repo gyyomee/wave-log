@@ -58,12 +58,14 @@ test('browser route state supports My Page subpages and details without extra re
 test('equipment services paginate, normalize names, archive and enforce the signed-in owner (mocked)',async t=>{
   let current='a',rpcArgs,patch,writeResponse
   const filters=[]
-  const client={rpc:async(name,args)=>{assert.equal(name,'register_my_equipment');rpcArgs=args;return {data:[
+  const client={rpc:(name,args)=>({setHeader(header,value){
+    assert.equal(header,'Authorization');assert.equal(value,'Bearer test-a')
+    assert.equal(name,'register_my_equipment');rpcArgs=args;return {data:[
     {id:'board',user_id:current,equipment_type:'surfboard',is_active:true,name:args.p_board},
-    {id:'suit',user_id:current,equipment_type:'wetsuit',is_active:true,name:args.p_wetsuit}],error:null}},
+    {id:'suit',user_id:current,equipment_type:'wetsuit',is_active:true,name:args.p_wetsuit}],error:null}}}),
     from(table){assert.equal(table,'user_equipment');const q={select:()=>q,eq:(key,value)=>{filters.push([key,value]);return q},order:()=>q,range:async()=>({data:[{id:'b',is_active:true}],error:null}),update:input=>{patch=input;return q},single:async()=>({data:writeResponse===undefined?{id:'b',user_id:current,...patch}:writeResponse,error:null})};return q}}
   const access=await import('../src/services/dataAccess.js')
-  t.mock.module('../src/services/dataAccess.js',{namedExports:{...access,authenticatedClient:async()=>({client,userId:current})}})
+  t.mock.module('../src/services/dataAccess.js',{namedExports:{...access,authenticatedClient:async({pin})=>({client,userId:current,token:pin?'test-'+current:null})}})
   const {listEquipment,registerEquipment,renameEquipment,archiveEquipment}=await import('../src/services/equipment.js')
   assert.equal((await listEquipment('a')).length,1)
   await registerEquipment('a',' Walden   Magic ',' 4/3mm ');assert.deepEqual(rpcArgs,{p_board:'Walden Magic',p_wetsuit:'4/3mm'})

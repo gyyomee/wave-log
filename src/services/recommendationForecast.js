@@ -2,6 +2,7 @@ import { coordinates } from './marineApi.js'
 import { fetchConditionJson } from './conditionApi.js'
 import { forecastDays } from '../recommendations/time.js'
 import { spotTimezone, sameTimezone, validTimezone } from '../lib/timezones.js'
+import {cacheContext,readContext} from '../offline/store.js'
 
 export const forecastMappings={
   marine:{wave_height:'wave_height',wave_period:'wave_period',swell_wave_direction:'swell_direction',sea_surface_temperature:'water_temperature',
@@ -89,8 +90,8 @@ export async function requestForecast(spot,{fetcher=fetch,now=Date.now(),signal}
   return {timezone,point,marineGridKm,hourly,sources,errors,fetchedAt:new Date(now).toISOString()}
 }
 
-// One client belongs to one mounted authenticated account. No personal data is cached.
-export function createForecastClient(userId,{fetcher=fetch,clock=Date.now,ttl=3600000,cooldown=60000,errorTtl=300000}={}) {
+// One account per client. Offline storage includes the most recent location and forecast.
+export function createForecastClient(userId,{fetcher=fetch,clock=Date.now,ttl=3600000,cooldown=60000,errorTtl=300000,persistent=false}={}) {
   const cache=new Map(),queue=[]
   const controller=new AbortController()
   let running=0,closed=false
@@ -106,11 +107,22 @@ export function createForecastClient(userId,{fetcher=fetch,clock=Date.now,ttl=36
     let point
     try {point=coordinates(spot)} catch {return Promise.reject(new Error('올바른 위치를 선택해 주세요.'))}
     const key=JSON.stringify([point,spotTimezone(spot)]),now=clock(),hit=cache.get(key)
+    async function cached(error) {
+      const row=persistent?await readContext(userId,'forecast').catch(()=>null):null
+      if(row?.value.key===key)return {...row.value.data,cachedOffline:true}
+      throw error
+    }
+    if(persistent&&globalThis.navigator?.onLine===false)
+      return cached(new Error('이 위치에 저장된 예보가 없습니다.'))
     if(hit?.pending) return hit.pending
     const sameDay=hit?.data && forecastDays(now,hit.data.timezone)[0]===forecastDays(hit.started,hit.data.timezone)[0]
-    if(hit && (now-hit.started<cooldown || !force && (hit.error ? now-hit.started<errorTtl : sameDay && now-hit.started<(hit.data?.errors?.length ? errorTtl : ttl)))) return hit.error ? Promise.reject(hit.error) : Promise.resolve(hit.data)
+    if(hit && (now-hit.started<cooldown || !force && (hit.error ? now-hit.started<errorTtl : sameDay && now-hit.started<(hit.data?.errors?.length ? errorTtl : ttl)))) return hit.error ? cached(hit.error) : Promise.resolve(hit.data)
     const entry={started:now}
-    entry.pending=schedule(()=>requestForecast(spot,{fetcher,signal:controller.signal,now:clock()})).then(data=>{entry.data=data;entry.started=clock();return data},error=>{entry.error=error;throw error}).finally(()=>{
+    entry.pending=schedule(()=>requestForecast(spot,{fetcher,signal:controller.signal,now:clock()})).then(data=>{
+      entry.data=data;entry.started=clock()
+      if(persistent&&!closed)void cacheContext(userId,'forecast',{key,data:{...data,sources:undefined}}).catch(()=>{})
+      return data
+    },error=>{entry.error=error;return cached(error)}).finally(()=>{
       delete entry.pending
       if(cache.size>50) for(const [k,v] of cache) {if(cache.size<=50)break;if(k!==key && !v.pending)cache.delete(k)}
     })

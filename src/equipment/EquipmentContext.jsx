@@ -1,5 +1,6 @@
 import { createContext, useContext, useEffect, useRef, useState } from 'react'
 import { listEquipment, registerEquipment, renameEquipment, archiveEquipment } from '../services/equipment.js'
+import {cacheContext,readContext} from '../offline/store'
 
 export const EquipmentContext=createContext({items:[],loading:false,error:'',reload(){},register:async()=>[],rename:async()=>{},archive:async()=>{}})
 export const useEquipment=()=>useContext(EquipmentContext)
@@ -8,11 +9,19 @@ export function EquipmentProvider({userId,children}) {
   const generation=useRef(0),alive=useRef(true)
   async function reload() {
     const ticket=++generation.current;setLoading(true);setError('')
-    try { const rows=await listEquipment(userId);if(alive.current && ticket===generation.current) setItems(rows) }
+    try {
+      const cached=await readContext(userId,'equipment').catch(()=>null)
+      if(alive.current && ticket===generation.current && cached)setItems(cached.value)
+      if(navigator.onLine===false)return
+      const rows=await listEquipment(userId)
+      if(alive.current && ticket===generation.current) {
+        setItems(rows);void cacheContext(userId,'equipment',rows).catch(()=>{})
+      }
+    }
     catch {if(alive.current && ticket===generation.current) setError('장비 목록을 불러오지 못했습니다. 다시 시도해 주세요.')}
     finally {if(alive.current && ticket===generation.current) setLoading(false)}
   }
-  useEffect(()=>{alive.current=true;reload();return()=>{alive.current=false;generation.current++}},[userId])
+  useEffect(()=>{alive.current=true;reload();window.addEventListener('online',reload);return()=>{alive.current=false;generation.current++;window.removeEventListener('online',reload)}},[userId])
   function merge(rows) {
     if(!alive.current) return
     generation.current++;setLoading(false)

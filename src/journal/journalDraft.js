@@ -1,5 +1,18 @@
 const key=(userId,sessionId)=>'wave-log-journal-request:'+userId+':'+(sessionId??'new')
 
+export function listLegacyJournalDrafts(owner,storage=globalThis.sessionStorage) {
+  const prefix=key(owner,'')
+  const sessions=[]
+  for(let i=0;i<(storage?.length??0);i++){
+    const name=storage.key(i)
+    if(name?.startsWith(prefix))sessions.push(name.slice(prefix.length))
+  }
+  return sessions.map(id=>{
+    const sessionId=id==='new'?null:id
+    return {sessionId,request:readJournalDraft(owner,sessionId,storage)}
+  }).filter(row=>row.request)
+}
+
 export function readJournalDraft(userId,sessionId,storage=globalThis.sessionStorage){
   const raw=storage?.getItem(key(userId,sessionId))
   if(raw==null)return null

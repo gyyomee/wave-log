@@ -53,16 +53,23 @@ export function updateSession(id, input) {
   })
 }
 
-export function deleteSession(id,expectedOwner) {
-  return execute(async () => {
-    const { client, userId } = await authenticatedClient()
-    if(expectedOwner && expectedOwner!==userId)throw new DataAccessError('Account changed.','AUTH_CHANGED')
-    const rows=await result(client.from('surf_sessions').delete().eq('id', id).eq('user_id', userId).select('id'))
-    if(Array.isArray(rows) && rows.length===1)return {...mutationRow(rows[0],{id}),outcome:'deleted'}
-    if(rows!==null && (!Array.isArray(rows)||rows.length!==0))throw new DataAccessError('Unexpected delete response.','MUTATION_UNCONFIRMED')
-    const visible=await result(client.from('surf_sessions').select('id').eq('id',id).eq('user_id',userId).limit(1))
-    if((await authenticatedClient()).userId!==userId)throw new DataAccessError('Account changed.','AUTH_CHANGED')
-    if(Array.isArray(visible)&&visible.length===0)return {id,outcome:'absent'}
-    throw new DataAccessError('Delete was not confirmed.','MUTATION_UNCONFIRMED')
+export function deleteSession(id,expectedOwner,revision) {
+  return execute(async()=>{
+    if(!Number.isInteger(revision) || revision<1)throw new DataAccessError('Reload before deleting.','PWL07')
+    const {client,userId,token}=await authenticatedClient({pin:true})
+    if(expectedOwner!==userId)throw new DataAccessError('Account changed.','AUTH_CHANGED')
+    const row=mutationRow(await result(client.rpc('delete_surf_journal',{p_id:id,p_revision:revision})
+      .setHeader('Authorization','Bearer '+token)),{id})
+    if(!['deleted','absent'].includes(row.outcome))throw new DataAccessError('Delete not confirmed.','MUTATION_UNCONFIRMED')
+    return row
+  })
+}
+
+export function getJournalSnapshot(id,owner) {
+  return execute(async()=>{
+    const {client,userId,token}=await authenticatedClient({pin:true})
+    if(owner!==userId)throw new DataAccessError('Account changed.','AUTH_CHANGED')
+    return mutationRow(await result(client.from('surf_sessions').select(withSpot+', conditions:surf_session_conditions(*)')
+      .eq('id',id).eq('user_id',owner).single().setHeader('Authorization','Bearer '+token)),{id,user_id:owner})
   })
 }

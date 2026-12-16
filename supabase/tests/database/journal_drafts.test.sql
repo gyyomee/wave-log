@@ -30,6 +30,9 @@ select set_config('wave_log.test_expiry',(select expires_at::text from journal_d
 select throws_ok($$select public.save_journal_draft(current_setting('wave_log.test_draft')::uuid,1,'{"form":{"notes":"stale"}}')$$,'PWL05',null,'Stale save cannot update');
 select throws_ok($$select public.save_journal_draft(current_setting('wave_log.test_draft')::uuid,2,'{}')$$,'23514',null,'Failed update rejects invalid payload');
 select is((select expires_at::text from journal_drafts),current_setting('wave_log.test_expiry'),'Failed/stale writes cannot renew expiry');
+select throws_ok($$update journal_drafts set payload='{"form":{}}'$$,'PWL05',null,'Direct payload change requires a revision');
+select throws_ok($$update journal_drafts set payload='{"form":{}}',expected_revision=1$$,'PWL05',null,'Direct stale revision rejected');
+select ok((select revision=2 and expected_revision is null and payload->'form'->>'notes'='changed' from journal_drafts),'RPC consumed revision and stale writes did not mutate data');
 select throws_ok($$update journal_drafts set expires_at=now()+interval '30 days'$$,'42501',null,'Client cannot choose timestamps');
 select throws_ok($$select public.cleanup_expired_journal_drafts()$$,'42501',null,'Client cannot invoke cleanup');
 select set_config('request.jwt.claim.sub','87400000-0000-4000-8000-000000000002',true);

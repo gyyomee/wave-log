@@ -271,3 +271,7 @@
 .statistics-cards dl > div { min-width: 0; }
 .statistics-cards dt { font-size: 13px; color: var(--text-muted); }
 .statistics-cards dd { margin: 4px 0 0; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.journal-device { margin-block: .5rem; font-size: .9rem; }
+.journal-device p { margin-block: .35rem; overflow-wrap: anywhere; }
+.journal-device ul { margin-block: .5rem; padding-inline-start: 1.2rem; }
+.journal-device li { margin-block: .4rem; overflow-wrap: anywhere; }

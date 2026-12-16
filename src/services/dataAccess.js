@@ -35,14 +35,16 @@ export async function execute(operation) {
   }
 }
 
-export async function authenticatedClient() {
+export async function authenticatedClient({ pin = false } = {}) {
   // Lazy loading also lets pure validation tests run without browser configuration.
   const { supabase } = await import('../lib/supabase.js')
   if (!supabase) throw new DataAccessError('Supabase is not configured.', 'NOT_CONFIGURED')
-  const { data, error } = await supabase.auth.getUser()
+  const token = pin ? (await supabase.auth.getSession()).data.session?.access_token : null
+  if (pin && !token) throw new DataAccessError('Sign in before accessing records.', 'UNAUTHENTICATED')
+  const { data, error } = await supabase.auth.getUser(token || undefined)
   if (error) throw error
   if (!data.user) throw new DataAccessError('Sign in before accessing records.', 'UNAUTHENTICATED')
-  return { client: supabase, userId: data.user.id }
+  return { client: supabase, userId: data.user.id, token }
 }
 
 export async function result(query) {
@@ -59,6 +61,8 @@ export function mutationRow(row,expected={},key='id') {
 }
 
 export function mutationMessage(error,action) {
+  if(error?.code==='PWL06')return '다른 기기나 탭에서 수정한 기록입니다. 최신 기록을 확인해 주세요.'
+  if(error?.code==='PWL07')return '새 버전이 필요합니다. 입력을 복사한 뒤 앱을 새로고침해 주세요.'
   const verb=action==='delete'?'삭제':'저장'
   if(['PGRST202','42883','42P01','PGRST205'].includes(error?.code))return '데이터베이스 업데이트가 필요합니다. 관리자에게 문의해 주세요.'
   if(['AUTH_CHANGED','UNAUTHENTICATED','42501'].includes(error?.code))return '로그인 상태와 접근 권한을 확인해 주세요.'

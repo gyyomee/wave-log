@@ -4,13 +4,21 @@ import assert from 'node:assert/strict'
 test('service CRUD workflow and query filters (mocked Supabase, no database)', async () => {
   const calls = []
   let response
-  let readResponse
   const client = {
-    auth: { getUser: async () => ({ data: { user: { id: 'user-a' } }, error: null }) },
+    auth: { getUser: async () => ({ data: { user: { id: 'user-a' } }, error: null }),
+      getSession:async()=>({data:{session:{access_token:'test-token'}}}) },
+    rpc(name,args){
+      assert.equal(name,'delete_surf_journal')
+      assert.deepEqual(args,{p_id:'session-test',p_revision:2})
+      return {setHeader(header,value){
+        assert.deepEqual([header,value],['Authorization','Bearer test-token'])
+        return {data:response,error:null}
+      }}
+    },
     from(table) {
       const call = { table, steps: [] }
       calls.push(call)
-      const query = { then(resolve) { return Promise.resolve({ data: call.steps.some(([m])=>m==='limit')?readResponse:response, error: null }).then(resolve) } }
+      const query = { then(resolve) { return Promise.resolve({ data:response,error:null }).then(resolve) } }
       for (const method of ['select', 'insert', 'update', 'delete', 'eq', 'order', 'gte', 'lt', 'range', 'single','limit']) {
         query[method] = (...args) => { call.steps.push([method, ...args]); return query }
       }
@@ -48,15 +56,16 @@ test('service CRUD workflow and query filters (mocked Supabase, no database)', a
     response=invalid
     await assert.rejects(sessions.updateSession(session.id,{notes:'x'}),{code:'MUTATION_UNCONFIRMED'})
   }
-  response = [{ id: session.id }]
-  assert.deepEqual(await sessions.deleteSession(session.id), {id:session.id,outcome:'deleted'})
-  response=[{id:'wrong'}]
-  await assert.rejects(sessions.deleteSession(session.id),{code:'MUTATION_UNCONFIRMED'})
-  response=null;readResponse=[{id:session.id}]
-  await assert.rejects(sessions.deleteSession(session.id),{code:'MUTATION_UNCONFIRMED'})
-  response=[];readResponse=[]
-  assert.deepEqual(await sessions.deleteSession(session.id),{id:session.id,outcome:'absent'})
-  await assert.rejects(sessions.deleteSession(session.id,'user-b'),{code:'AUTH_CHANGED'})
+  for(const outcome of ['deleted','absent']){
+    response={id:session.id,outcome}
+    assert.deepEqual(await sessions.deleteSession(session.id,'user-a',2),response)
+  }
+  for(const invalid of [null,{id:'wrong',outcome:'deleted'},{id:session.id}]){
+    response=invalid
+    await assert.rejects(sessions.deleteSession(session.id,'user-a',2),{code:'MUTATION_UNCONFIRMED'})
+  }
+  await assert.rejects(sessions.deleteSession(session.id,'user-a'),{code:'PWL07'})
+  await assert.rejects(sessions.deleteSession(session.id,'user-b',2),{code:'AUTH_CHANGED'})
   response = { ...spot, name: 'Updated spot' }
   await spots.updateSpot(spot.id, { name: 'Updated spot' })
   response = [{ id: spot.id }]

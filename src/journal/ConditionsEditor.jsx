@@ -1,4 +1,4 @@
-import { conditionFields } from './conditionModel'
+import { changeCondition,conditionFields } from './conditionModel'
 import { localParts } from '../lib/timezones'
 import TideEditor from './TideEditor'
 import DirectionPicker from './DirectionPicker'
@@ -34,7 +34,16 @@ export default function ConditionsEditor({data}) {
     <WindUnitControl/>
     {windAudit(state).length>0 && <p role="status">단위 확인이 필요한 과거 풍속이 있습니다. 원본은 유지되며 통계에서 제외됩니다.</p>}
     {data.loading && <p role="status">파도 정보 불러오는 중...</p>}
-    {!data.ranges.length && <p>시작·종료 시각을 확인해 주세요.</p>}
+    {!data.ranges.length && <>
+      <p>시각과 위치를 확인하기 전에는 시간별 예보 없이 환경을 기록할 수 있습니다.</p>
+      <div className="form-grid">{savedFields.map(key=>{
+        const spec=conditionFields[key],wind=key==='wind_speed'
+        const value=wind&&state[key]!=null?windToDisplay(state[key],unit):state[key]
+        const change=value=>setState(old=>changeCondition(old,key,wind?windFromInput(value,unit):value))
+        return spec.direction?<div key={key}><span>{conditionLabel(key)}</span><DirectionPicker label={conditionLabel(key)} value={value} onChange={change}/></div>:
+          <label key={key}>{labelFor(key)}<input type="number" min={spec.min} max={wind?windToDisplay(spec.max,unit):spec.max} step="any" placeholder="-" value={value??''} onChange={e=>change(e.target.value===''?null:Number(e.target.value))}/></label>
+      })}</div>
+    </>}
     {data.message && <p role="status">{/^(파도|수온|날씨|환경|해당)/.test(data.message) ? data.message : '일부 정보를 가져오지 못했습니다. 직접 입력할 수 있습니다.'}</p>}
     {data.ctx && <button type="button" disabled={data.loading} onClick={data.retry}>다시 조회</button>}
     {compact ? <ConditionCards rows={forecasts.map(row=>({...row,label:parts(row.forecast_at).date+' '+parts(row.forecast_at).time}))} labelFor={labelFor} renderValue={renderInput}/> :

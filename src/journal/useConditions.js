@@ -8,7 +8,7 @@ import { forecastRange, forecastRequest, forecastState } from './forecast'
 import { sessionValues } from './conditionPersistence'
 
 const service={getConditions,listMarine,fetchConditionSnapshot}
-export function useConditions(session, spot, start, end, timezone='Asia/Seoul',draft,api=service) {
+export function useConditions(session, spot, start, end, timezone='Asia/Seoul',draft,api=service,offline=false) {
   const [state, setState] = useState({ api_values: {}, manual_fields: [], wetsuit: '' })
   const [intent, setIntent] = useState(() => initialIntent(session, Object.keys(ratings)))
   const [ready, setReady] = useState(false)
@@ -28,7 +28,8 @@ export function useConditions(session, spot, start, end, timezone='Asia/Seoul',d
     setLoadError(''); setReady(false)
     async function load() {
       try {
-        const saved = session ? await api.getConditions(session.id) : null
+        const saved = session ? (Object.hasOwn(session,'conditions') && Number.isInteger(session.revision)
+          ? session.conditions : await api.getConditions(session.id)) : null
         if (!active) return
         if (saved) {
           setState(draft?.state??saved)
@@ -49,7 +50,7 @@ export function useConditions(session, spot, start, end, timezone='Asia/Seoul',d
     if (ready) setState(old => forecastState(old, ranges, ctx))
   }, [rangeKey, ready, ctx])
   useEffect(() => {
-    if (!ready || !ctx || !request) { setLoading(false); setMessage(''); return }
+    if (offline || !ready || !ctx || !request) { setLoading(false); setMessage(''); return }
     let active = true
     setLoading(true); setMessage('')
     const timer = setTimeout(async () => {
@@ -66,6 +67,6 @@ export function useConditions(session, spot, start, end, timezone='Asia/Seoul',d
       finally { if (active) setLoading(false) }
     }, 600)
     return () => { active = false; clearTimeout(timer) }
-  }, [ctx, ready, retry, timezone,api])
+  }, [ctx, ready, retry, timezone,api,offline])
   return { state: forecastState(state,ranges,ctx), setState, ranges, start, end, timezone, intent, setIntent, ready, loadError, message, loading, originalWetsuit, ctx, retry: () => setRetry(n => n+1), reload: () => setLoadRetry(n => n+1) }
 }
